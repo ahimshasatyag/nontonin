@@ -1,0 +1,304 @@
+import { calculateSeatComfort } from '@/features/cinema-3d/utils/seatComfort'
+import type {
+  CinemaVenue,
+  SeatItem,
+  SeatStatus,
+  SeatType,
+  ShowtimeItem,
+  StudioConfig,
+  StudioType,
+} from '@/types/cinema'
+
+export const CINEMA_VENUES: CinemaVenue[] = [
+  {
+    id: 'gi-jakarta',
+    name: 'Nontonin Grand Indonesia',
+    city: 'Jakarta Pusat',
+    address: 'West Mall Lt. 8, Jl. M.H. Thamrin No. 1, Jakarta Pusat',
+    studioIds: [1, 2, 3, 4],
+    facilities: ['IMAX Laser', 'Dolby Atmos', 'Premiere Lounge', 'Akses Kursi Roda'],
+  },
+  {
+    id: 'sency-jakarta',
+    name: 'Nontonin Senayan City',
+    city: 'Jakarta Selatan',
+    address: 'Lt. 5, Jl. Asia Afrika Lot 19, Gelora, Jakarta Selatan',
+    studioIds: [2, 3, 4],
+    facilities: ['Dolby Atmos', 'Premiere Lounge', 'Akses Kursi Roda'],
+  },
+  {
+    id: 'pim-jakarta',
+    name: 'Nontonin Pondok Indah',
+    city: 'Jakarta Selatan',
+    address: 'PIM 2 Lt. 3, Jl. Metro Pondok Indah, Jakarta Selatan',
+    studioIds: [1, 4],
+    facilities: ['IMAX Laser', 'Sweetbox', 'Akses Kursi Roda'],
+  },
+  {
+    id: 'pvj-bandung',
+    name: 'Nontonin Paris Van Java',
+    city: 'Bandung',
+    address: 'Resort Level, Jl. Sukajadi No. 131-139, Bandung',
+    studioIds: [2, 4],
+    facilities: ['Dolby Atmos', 'Sweetbox', 'Akses Kursi Roda'],
+  },
+]
+
+export const LOCAL_STUDIOS: StudioConfig[] = [
+  {
+    id: 1,
+    name: 'Studio 01',
+    studioType: 'IMAX',
+    screenWidth: 16.0,
+    screenHeight: 7.4,
+    screenPosX: 0,
+    screenPosY: 4.5,
+    screenPosZ: 0,
+    defaultEyeOffsetY: 1.15,
+    defaultFov: 56,
+    basePrice: 85000,
+    rowsCount: 8,
+    colsCount: 12,
+  },
+  {
+    id: 2,
+    name: 'Studio 02',
+    studioType: 'DOLBY',
+    screenWidth: 14.0,
+    screenHeight: 6.2,
+    screenPosX: 0,
+    screenPosY: 4.1,
+    screenPosZ: 0,
+    defaultEyeOffsetY: 1.15,
+    defaultFov: 55,
+    basePrice: 75000,
+    rowsCount: 8,
+    colsCount: 12,
+  },
+  {
+    id: 3,
+    name: 'Studio 03',
+    studioType: 'PREMIERE',
+    screenWidth: 11.4,
+    screenHeight: 5.0,
+    screenPosX: 0,
+    screenPosY: 3.6,
+    screenPosZ: 0,
+    defaultEyeOffsetY: 1.12,
+    defaultFov: 54,
+    basePrice: 120000,
+    rowsCount: 6,
+    colsCount: 8,
+  },
+  {
+    id: 4,
+    name: 'Studio 04',
+    studioType: 'REGULAR',
+    screenWidth: 12.0,
+    screenHeight: 5.4,
+    screenPosX: 0,
+    screenPosY: 3.8,
+    screenPosZ: 0,
+    defaultEyeOffsetY: 1.15,
+    defaultFov: 55,
+    basePrice: 50000,
+    rowsCount: 8,
+    colsCount: 12,
+  },
+]
+
+const ROW_LABELS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J', 'K']
+
+export function buildStudioSeats(studio: StudioConfig): SeatItem[] {
+  const seats: SeatItem[] = []
+  let idCounter = studio.id * 1000
+  const aisleCol = studio.colsCount === 8 ? 4 : 6
+  const seatSpacingX = studio.studioType === 'PREMIERE' ? 1.3 : 0.92
+  const rowSpacingZ =
+    studio.studioType === 'IMAX'
+      ? 1.75
+      : studio.studioType === 'DOLBY'
+        ? 1.55
+        : studio.studioType === 'PREMIERE'
+          ? 1.85
+          : 1.4
+  const firstRowZ =
+    studio.studioType === 'IMAX'
+      ? 11.2
+      : studio.studioType === 'DOLBY'
+        ? 9.8
+        : studio.studioType === 'PREMIERE'
+          ? 8.8
+          : 8.6
+
+  for (let r = 0; r < studio.rowsCount; r++) {
+    const rowLabel = ROW_LABELS[r]
+    const posZ = firstRowZ + r * rowSpacingZ
+    const posY = r * 0.48
+    let seatNum = 1
+
+    for (let gridCol = 1; gridCol <= studio.colsCount + 1; gridCol++) {
+      if (gridCol === aisleCol + 1) continue
+
+      const centeredIndex = gridCol - (studio.colsCount + 2) / 2
+      const posX = Number((centeredIndex * seatSpacingX).toFixed(3))
+
+      let seatType: SeatType = 'REGULAR'
+      let priceModifier = 0
+      if (r === 0 && (seatNum === 1 || seatNum === studio.colsCount)) {
+        seatType = 'WHEELCHAIR'
+      } else if (studio.studioType === 'PREMIERE') {
+        seatType = 'VIP'
+        priceModifier = 20000
+      } else if (r === studio.rowsCount - 1 && seatNum >= 3 && seatNum <= studio.colsCount - 2) {
+        seatType = 'SWEETBOX'
+        priceModifier = 15000
+      } else if (r >= studio.rowsCount - 2) {
+        seatType = 'VIP'
+        priceModifier = 10000
+      }
+
+      idCounter += 1
+      seats.push({
+        id: idCounter,
+        studioId: studio.id,
+        rowLabel,
+        seatNumber: seatNum,
+        seatCode: `${rowLabel}${seatNum}`,
+        gridRow: r + 1,
+        gridCol,
+        posX,
+        posY: Number(posY.toFixed(3)),
+        posZ: Number(posZ.toFixed(3)),
+        rotY: Number(Math.atan2(-posX, posZ).toFixed(4)) * 0.35,
+        seatType,
+        priceModifier,
+        isUsable: true,
+      })
+
+      seatNum += 1
+    }
+  }
+
+  return seats
+}
+
+export function buildSimulatedStatusMap(
+  seats: SeatItem[],
+  seed: number,
+): Record<number, SeatStatus> {
+  const map: Record<number, SeatStatus> = {}
+  seats.forEach((seat, idx) => {
+    const hash = Math.abs((seat.id * 37 + seed * 17 + idx * 13) % 100)
+    // Keep a couple of prime center seats available so "Pilihkan Kursi Terbaik" always finds a Sweet Spot
+    if (seat.rowLabel === 'E' && (seat.seatNumber === 6 || seat.seatNumber === 7)) {
+      map[seat.id] = 'AVAILABLE'
+    } else if (hash < 22) {
+      map[seat.id] = 'BOOKED'
+    } else if (hash < 28) {
+      map[seat.id] = 'LOCKED'
+    } else {
+      map[seat.id] = 'AVAILABLE'
+    }
+  })
+  return map
+}
+
+const TIME_SLOTS_BY_STUDIO: Record<StudioType, string[]> = {
+  IMAX: ['13:15', '16:10', '19:15', '21:45'],
+  DOLBY: ['14:00', '16:45', '19:40', '22:00'],
+  PREMIERE: ['15:00', '18:30', '21:15'],
+  REGULAR: ['12:45', '15:20', '18:00', '20:30'],
+}
+
+const studioSeatsCache = new Map<number, SeatItem[]>()
+
+export function getStudioSeats(studioId: number): SeatItem[] {
+  const cached = studioSeatsCache.get(studioId)
+  if (cached) return cached
+  const studio =
+    LOCAL_STUDIOS.find((item) => item.id === studioId) ?? LOCAL_STUDIOS[0]
+  const seats = buildStudioSeats(studio)
+  studioSeatsCache.set(studio.id, seats)
+  return seats
+}
+
+export function getStudioById(studioId: number): StudioConfig {
+  return LOCAL_STUDIOS.find((item) => item.id === studioId) ?? LOCAL_STUDIOS[0]
+}
+
+export function getVenueById(venueId: string): CinemaVenue {
+  return CINEMA_VENUES.find((v) => v.id === venueId) ?? CINEMA_VENUES[0]
+}
+
+export function buildShowtimesForMovie(movieId: number): ShowtimeItem[] {
+  const items: ShowtimeItem[] = []
+
+  CINEMA_VENUES.forEach((venue, vIdx) => {
+    const primaryStudioId =
+      venue.studioIds[(movieId + vIdx) % venue.studioIds.length]
+    const secondaryStudioId =
+      venue.studioIds[(movieId + vIdx + 1) % venue.studioIds.length]
+    const pickedStudioIds = Array.from(
+      new Set([primaryStudioId, secondaryStudioId]),
+    )
+
+    pickedStudioIds.forEach((studioId, sIdx) => {
+      const studio = getStudioById(studioId)
+      const seats = getStudioSeats(studioId)
+      const slots = TIME_SLOTS_BY_STUDIO[studio.studioType]
+      const chosenSlots = slots.slice((vIdx + sIdx) % 2, ((vIdx + sIdx) % 2) + 2)
+
+      chosenSlots.forEach((timeLabel, tIdx) => {
+        const statusMap = buildSimulatedStatusMap(
+          seats,
+          movieId + studioId * 11 + vIdx * 7 + tIdx,
+        )
+        let availableCount = 0
+        let bestSeatCode = 'E6'
+        let bestScore = 0
+        let bestHfov = 41
+
+        for (const seat of seats) {
+          if ((statusMap[seat.id] ?? 'AVAILABLE') === 'AVAILABLE') {
+            availableCount += 1
+            const comfort = calculateSeatComfort(seat, studio)
+            if (comfort.score > bestScore) {
+              bestScore = comfort.score
+              bestSeatCode = seat.seatCode
+              bestHfov = comfort.hfovDeg
+            }
+          }
+        }
+
+        items.push({
+          id: `${movieId}-${venue.id}-${studio.id}-${timeLabel.replace(':', '')}`,
+          movieId,
+          venueId: venue.id,
+          venueName: venue.name,
+          venueCity: venue.city,
+          studioId: studio.id,
+          studioName: studio.name,
+          studioType: studio.studioType,
+          timeLabel,
+          basePrice: studio.basePrice,
+          availableSeatsCount: availableCount,
+          totalSeatsCount: seats.length,
+          bestSeatCode,
+          bestSeatScore: bestScore,
+          bestSeatHfov: bestHfov,
+        })
+      })
+    })
+  })
+
+  return items.sort((a, b) => a.timeLabel.localeCompare(b.timeLabel))
+}
+
+export function formatRupiah(amount: number): string {
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0,
+  }).format(amount)
+}

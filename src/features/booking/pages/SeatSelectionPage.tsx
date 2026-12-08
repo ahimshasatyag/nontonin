@@ -1,0 +1,232 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Reveal } from '@/components/motion/Reveal'
+import {
+  buildShowtimesForMovie,
+  formatRupiah,
+  getStudioById,
+} from '@/features/booking/data/localSeed'
+import { CinemaPovDemo } from '@/features/cinema-3d/components/CinemaPovDemo'
+import { getTmdbImageUrl } from '@/lib/tmdb'
+import { useBookingStore } from '@/stores/useBookingStore'
+import { useCinemaStore } from '@/stores/useCinemaStore'
+import type { ShowtimeItem } from '@/types/cinema'
+import type { TmdbMovieSummary } from '@/types/tmdb'
+
+interface SeatSelectionPageProps {
+  movie: TmdbMovieSummary | null
+  showtime: ShowtimeItem | null
+  onChangeShowtime: (movie: TmdbMovieSummary, showtime: ShowtimeItem) => void
+  onBackToDetail: () => void
+}
+
+function formatCountdown(totalSeconds: number): string {
+  const m = Math.floor(totalSeconds / 60)
+  const s = totalSeconds % 60
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+}
+
+export function SeatSelectionPage({
+  movie,
+  showtime,
+  onChangeShowtime,
+  onBackToDetail,
+}: SeatSelectionPageProps) {
+  const [lockSecondsLeft, setLockSecondsLeft] = useState<number>(0)
+  const seats = useCinemaStore((s) => s.seats)
+  const selectedSeatIds = useBookingStore((s) => s.selectedSeatIds)
+  const clearSelection = useBookingStore((s) => s.clearSelection)
+
+  const movieShowtimes = useMemo(() => {
+    if (!movie) return []
+    return buildShowtimesForMovie(movie.id)
+  }, [movie])
+
+  const activeShowtime = showtime ?? movieShowtimes[0] ?? null
+  const venueShowtimes = useMemo(() => {
+    if (!activeShowtime) return movieShowtimes.slice(0, 6)
+    return movieShowtimes.filter((s) => s.venueId === activeShowtime.venueId)
+  }, [movieShowtimes, activeShowtime])
+
+  const activeStudio = activeShowtime
+    ? getStudioById(activeShowtime.studioId)
+    : getStudioById(1)
+
+  const selectedSeats = useMemo(
+    () => seats.filter((s) => selectedSeatIds.includes(s.id)),
+    [seats, selectedSeatIds],
+  )
+
+  const totalPrice = useMemo(
+    () =>
+      selectedSeats.reduce(
+        (sum, seat) => sum + activeStudio.basePrice + seat.priceModifier,
+        0,
+      ),
+    [selectedSeats, activeStudio.basePrice],
+  )
+
+  useEffect(() => {
+    setLockSecondsLeft(0)
+  }, [activeShowtime?.id])
+
+  useEffect(() => {
+    if (selectedSeatIds.length === 0) setLockSecondsLeft(0)
+  }, [selectedSeatIds.length])
+
+  useEffect(() => {
+    if (lockSecondsLeft <= 0) return
+    const timer = window.setInterval(() => {
+      setLockSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [lockSecondsLeft])
+
+  const posterThumb = getTmdbImageUrl(movie?.poster_path, 'w342')
+
+  return (
+    <div className="min-h-screen bg-[#12100c] pt-[74px] text-[#f4efe4] md:pt-[84px]">
+      <section
+        aria-labelledby="seat-page-heading"
+        className="mx-auto max-w-[1380px] px-5 py-7 md:px-10 md:py-10"
+      >
+        <Reveal
+          immediate
+          y={10}
+          className="mb-5 flex flex-col justify-between gap-4 border border-[#332b1c] bg-[#1b1812] p-4 lg:flex-row lg:items-center"
+        >
+          <div className="flex items-center gap-3.5">
+            <button
+              type="button"
+              onClick={onBackToDetail}
+              className="inline-flex min-h-10 shrink-0 items-center border border-[#4a3c22] bg-[#12100c] px-3.5 py-2 text-xs font-bold uppercase tracking-[0.06em] text-[#f4efe4] hover:border-[#ffc24a] hover:text-[#ffd55a]"
+            >
+              Kembali
+            </button>
+
+            {posterThumb && (
+              <div className="hidden aspect-[2/3] w-11 shrink-0 overflow-hidden border border-[#332b1c] sm:block">
+                <img
+                  src={posterThumb}
+                  alt={movie ? `Poster ${movie.title}` : 'Poster film'}
+                  width={44}
+                  height={66}
+                  className="h-full w-full object-cover"
+                />
+              </div>
+            )}
+
+            <div className="min-w-0">
+              <h1
+                id="seat-page-heading"
+                className="truncate font-display text-2xl font-extrabold uppercase leading-none text-[#f4efe4] md:text-3xl"
+              >
+                {movie ? movie.title : 'Pilih Kursi 3D'}
+              </h1>
+              <p className="tabular mt-1 text-xs text-[#c2b8a3]">
+                {activeShowtime
+                  ? `${activeShowtime.venueName} · ${activeShowtime.studioName} (${activeShowtime.studioType}) · ${activeShowtime.timeLabel} · ${formatRupiah(activeShowtime.basePrice)}`
+                  : `${activeStudio.name} (${activeStudio.studioType})`}
+              </p>
+            </div>
+          </div>
+
+          {movie && venueShowtimes.length > 0 && (
+            <div
+              role="group"
+              aria-label="Ganti jam tayang di bioskop ini"
+              className="flex flex-wrap items-center gap-1.5"
+            >
+              {venueShowtimes.map((slot) => {
+                const isCurrent = activeShowtime?.id === slot.id
+                return (
+                  <button
+                    key={slot.id}
+                    type="button"
+                    onClick={() => onChangeShowtime(movie, slot)}
+                    className={`tabular min-h-9 border px-2.5 py-1 text-xs font-bold transition-colors ${
+                      isCurrent
+                        ? 'border-[#ffc24a] bg-[#ffc24a] text-[#0b0b0b]'
+                        : 'border-[#3b311f] bg-[#12100c] text-[#f4efe4] hover:border-[#ffc24a]'
+                    }`}
+                  >
+                    {slot.timeLabel} · {slot.studioType}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </Reveal>
+
+        <CinemaPovDemo
+          studioId={activeShowtime?.studioId}
+          movieTitle={movie?.title}
+          showtimeLabel={
+            activeShowtime
+              ? `${activeShowtime.timeLabel} · ${activeShowtime.studioType}`
+              : undefined
+          }
+          seedNumber={
+            movie && activeShowtime ? movie.id + activeShowtime.studioId : 101
+          }
+        />
+
+        {/* Checkout Hold Summary */}
+        <div className="mt-5 flex flex-col justify-between gap-4 border border-[#332b1c] bg-[#1b1812] p-4 sm:flex-row sm:items-center">
+          <div className="space-y-1">
+            <div className="text-xs font-bold uppercase tracking-[0.07em] text-[#e5a32b]">
+              Ringkasan Pemesanan (Simulasi Lokal)
+            </div>
+            <p className="tabular text-sm text-[#f4efe4]">
+              {selectedSeats.length > 0 ? (
+                <>
+                  Kursi{' '}
+                  <strong>
+                    {selectedSeats.map((s) => s.seatCode).join(', ')}
+                  </strong>{' '}
+                  ({selectedSeats.length} tiket) · Total{' '}
+                  <strong className="text-[#ffc24a]">
+                    {formatRupiah(totalPrice)}
+                  </strong>
+                </>
+              ) : (
+                'Pilih hingga 6 kursi tersedia di denah 2D atau ruang 3D untuk menghitung total.'
+              )}
+            </p>
+            {lockSecondsLeft > 0 && (
+              <p className="tabular text-xs font-semibold text-[#ffd55a]">
+                Kursi dikunci sementara selama{' '}
+                {formatCountdown(lockSecondsLeft)}. Penguncian atomik penuh
+                aktif setelah Supabase RPC lock_seats dihubungkan.
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {selectedSeats.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  clearSelection()
+                  setLockSecondsLeft(0)
+                }}
+                className="min-h-11 border border-[#4a3c22] bg-[#12100c] px-4 py-2 text-xs font-bold uppercase tracking-[0.07em] text-[#f4efe4] hover:border-[#ffc24a]"
+              >
+                Kosongkan
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={selectedSeats.length === 0}
+              onClick={() => setLockSecondsLeft(600)}
+              className="min-h-11 bg-[#ffc24a] px-6 py-2.5 text-xs font-bold uppercase tracking-[0.07em] text-[#0b0b0b] transition-colors hover:bg-[#ffd55a] disabled:bg-[#332b1c] disabled:text-[#8c8270]"
+            >
+              {lockSecondsLeft > 0
+                ? `Terkunci ${formatCountdown(lockSecondsLeft)}`
+                : 'Kunci Kursi 10 Menit'}
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  )
+}

@@ -1,0 +1,159 @@
+import { env, hasTmdbCredentials } from '@/config/env'
+import type {
+  TmdbMovieDetail,
+  TmdbMovieSummary,
+  TmdbPaginatedResponse,
+} from '@/types/tmdb'
+
+export class TmdbError extends Error {
+  readonly code: 'MISSING_CREDENTIALS' | 'HTTP_ERROR' | 'NETWORK_ERROR'
+  readonly status?: number
+
+  constructor(
+    message: string,
+    code: 'MISSING_CREDENTIALS' | 'HTTP_ERROR' | 'NETWORK_ERROR',
+    status?: number,
+  ) {
+    super(message)
+    this.name = 'TmdbError'
+    this.code = code
+    this.status = status
+  }
+}
+
+async function tmdbRequest<T>(
+  endpoint: string,
+  params: Record<string, string> = {},
+  signal?: AbortSignal,
+): Promise<T> {
+  if (!hasTmdbCredentials()) {
+    throw new TmdbError(
+      'Kredensial TMDB belum ditemukan di .env.local.',
+      'MISSING_CREDENTIALS',
+    )
+  }
+
+  const makeUrl = (withApiKey: boolean) => {
+    const url = new URL(`${env.tmdbBaseUrl}${endpoint}`)
+    for (const [k, v] of Object.entries(params)) {
+      url.searchParams.set(k, v)
+    }
+    if (withApiKey && env.tmdbApiKey) {
+      url.searchParams.set('api_key', env.tmdbApiKey)
+    }
+    return url.toString()
+  }
+
+  const fetchWithBearer = async () => {
+    const headers: HeadersInit = { Accept: 'application/json' }
+    if (env.tmdbReadAccessToken) {
+      headers.Authorization = `Bearer ${env.tmdbReadAccessToken}`
+    }
+    return fetch(makeUrl(!env.tmdbReadAccessToken), { headers, signal })
+  }
+
+  let response: Response
+  try {
+    response = await fetchWithBearer()
+    if (response.status === 401 && env.tmdbApiKey && env.tmdbReadAccessToken) {
+      response = await fetch(makeUrl(true), {
+        headers: { Accept: 'application/json' },
+        signal,
+      })
+    }
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw err
+    }
+    throw new TmdbError(
+      'Tidak dapat terhubung ke server TMDB. Periksa koneksi internet kamu.',
+      'NETWORK_ERROR',
+    )
+  }
+
+  if (!response.ok) {
+    throw new TmdbError(
+      `Permintaan TMDB gagal dengan status ${response.status}.`,
+      'HTTP_ERROR',
+      response.status,
+    )
+  }
+
+  return (await response.json()) as TmdbMovieDetail & T
+}
+
+export function getTmdbImageUrl(
+  path: string | null | undefined,
+  size: 'w342' | 'w500' | 'w780' | 'w1280' = 'w500',
+): string | null {
+  if (!path) return null
+  return `${env.tmdbImageBaseUrl}/${size}${path}`
+}
+
+export async function getNowPlayingMovies(
+  signal?: AbortSignal,
+): Promise<TmdbMovieSummary[]> {
+  const data = await tmdbRequest<TmdbPaginatedResponse<TmdbMovieSummary>>(
+    '/movie/now_playing',
+    { language: 'id-ID', region: 'ID', page: '1' },
+    signal,
+  )
+  return data.results
+}
+
+export async function getNowPlayingEnOverviews(
+  signal?: AbortSignal,
+): Promise<Map<number, string>> {
+  const data = await tmdbRequest<TmdbPaginatedResponse<TmdbMovieSummary>>(
+    '/movie/now_playing',
+    { language: 'en-US', region: 'ID', page: '1' },
+    signal,
+  )
+  const map = new Map<number, string>()
+  data.results.forEach((m) => {
+    if (m.overview?.trim()) map.set(m.id, m.overview)
+  })
+  return map
+}
+
+export async function getUpcomingMovies(
+  signal?: AbortSignal,
+): Promise<TmdbMovieSummary[]> {
+  const data = await tmdbRequest<TmdbPaginatedResponse<TmdbMovieSummary>>(
+    '/movie/upcoming',
+    { language: 'id-ID', region: 'ID', page: '1' },
+    signal,
+  )
+  return data.results
+}
+
+export async function getMovieDetail(
+  movieId: number,
+  signal?: AbortSignal,
+): Promise<TmdbMovieDetail> {
+  const idDetail = await tmdbRequest<TmdbMovieDetail>(
+    `/movie/${movieId}`,
+    { language: 'id-ID', append_to_response: 'videos,credits' },
+    signal,
+  )
+  if (idDetail.overview && idDetail.overview.trim().length > 0) {
+    return idDetail
+  }
+  try {
+    const enDetail = await tmdbRequest<TmdbMovieDetail>(
+      `/movie/${movieId}`,
+      { language: 'en-US', append_to_response: 'videos' },
+      signal,
+    )
+    return {
+      ...idDetail,
+      overview: enDetail.overview || idDetail.overview,
+      videos:
+        idDetail.videos?.results?.length
+          ? idDetail.videos
+          : enDetail.videos,
+    }
+  } catch {
+    return idDetail
+  }
+}

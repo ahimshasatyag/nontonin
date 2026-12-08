@@ -1,0 +1,286 @@
+import { useCallback, useEffect, useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { EASE_EXIT, EASE_OUT_EXPO } from '@/components/motion/Reveal'
+import { buildShowtimesForMovie } from '@/features/booking/data/localSeed'
+import { SeatSelectionPage } from '@/features/booking/pages/SeatSelectionPage'
+import { StudiosPage } from '@/features/booking/pages/StudiosPage'
+import { StickyNavbar } from '@/features/movies/components/StickyNavbar'
+import { HomePage } from '@/features/movies/pages/HomePage'
+import { MovieDetailPage } from '@/features/movies/pages/MovieDetailPage'
+import { UpcomingPage } from '@/features/movies/pages/UpcomingPage'
+import {
+  getNowPlayingEnOverviews,
+  getNowPlayingMovies,
+  getUpcomingMovies,
+} from '@/lib/tmdb'
+import { type StudioFilter, useCatalogStore } from '@/stores/useCatalogStore'
+import { useNavigationStore } from '@/stores/useNavigationStore'
+import type { TmdbMovieSummary } from '@/types/tmdb'
+
+export function App() {
+  const [nowPlaying, setNowPlaying] = useState<TmdbMovieSummary[]>([])
+  const [upcoming, setUpcoming] = useState<TmdbMovieSummary[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const reduced = useReducedMotion()
+
+  const route = useNavigationStore((s) => s.route)
+  const movieCache = useNavigationStore((s) => s.movieCache)
+  const showtimeCache = useNavigationStore((s) => s.showtimeCache)
+  const cacheMovies = useNavigationStore((s) => s.cacheMovies)
+  const goHome = useNavigationStore((s) => s.goHome)
+  const goUpcoming = useNavigationStore((s) => s.goUpcoming)
+  const goStudios = useNavigationStore((s) => s.goStudios)
+  const goMovieDetail = useNavigationStore((s) => s.goMovieDetail)
+  const goSeatSelection = useNavigationStore((s) => s.goSeatSelection)
+  const syncFromLocation = useNavigationStore((s) => s.syncFromLocation)
+
+  useEffect(() => {
+    const onPopState = () => syncFromLocation()
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [syncFromLocation])
+
+  const loadMovies = useCallback(
+    async (signal?: AbortSignal) => {
+      setIsLoading(true)
+      setErrorMessage(null)
+      try {
+        const [playingList, upcomingList] = await Promise.all([
+          getNowPlayingMovies(signal),
+          getUpcomingMovies(signal),
+        ])
+        setNowPlaying(playingList)
+        setUpcoming(upcomingList)
+        cacheMovies([...playingList, ...upcomingList])
+
+        if (playingList.some((m) => !m.overview?.trim())) {
+          getNowPlayingEnOverviews(signal)
+            .then((enMap) => {
+              if (signal?.aborted) return
+              setNowPlaying((prev) => {
+                const merged = prev.map((m) =>
+                  m.overview?.trim()
+                    ? m
+                    : { ...m, overview: enMap.get(m.id) ?? m.overview },
+                )
+                cacheMovies(merged)
+                return merged
+              })
+            })
+            .catch(() => {
+              // Optional fallback only
+            })
+        }
+      } catch (err: unknown) {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        setErrorMessage(
+          err instanceof Error
+            ? err.message
+            : 'Terjadi kesalahan saat memuat daftar film.',
+        )
+      } finally {
+        if (!signal?.aborted) {
+          setIsLoading(false)
+        }
+      }
+    },
+    [cacheMovies],
+  )
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void loadMovies(controller.signal)
+    return () => controller.abort()
+  }, [loadMovies])
+
+  const catalogQuery = useCatalogStore((s) => s.searchQuery)
+  const catalogStudio = useCatalogStore((s) => s.studioFilter)
+  const setCatalogQuery = useCatalogStore((s) => s.setSearchQuery)
+  const setCatalogStudio = useCatalogStore((s) => s.setStudioFilter)
+
+  const handleApplyCatalogFilter = (query: string, studio: StudioFilter) => {
+    setCatalogQuery(query)
+    setCatalogStudio(studio)
+    goHome('sedang-tayang')
+  }
+
+  const routeKey =
+    route.name === 'movie_detail'
+      ? `movie-${route.movieId}`
+      : route.name === 'seat_selection'
+        ? `seat-${route.movieId}-${route.showtimeId}`
+        : route.name
+
+  const activeSeatMovie =
+    route.name === 'seat_selection'
+      ? (movieCache[route.movieId] ??
+        nowPlaying.find((m) => m.id === route.movieId) ??
+        upcoming.find((m) => m.id === route.movieId) ??
+        null)
+      : null
+
+  const activeSeatShowtime =
+    route.name === 'seat_selection'
+      ? (showtimeCache[route.showtimeId] ??
+        buildShowtimesForMovie(route.movieId).find(
+          (s) => s.id === route.showtimeId,
+        ) ??
+        null)
+      : null
+
+  return (
+    <div className="flex min-h-screen flex-col bg-[#12100c] text-[#f4efe4]">
+      <StickyNavbar
+        route={route}
+        nowPlaying={nowPlaying}
+        upcoming={upcoming}
+        isLoading={isLoading}
+        catalogQuery={catalogQuery}
+        catalogStudio={catalogStudio}
+        onGoHome={goHome}
+        onGoUpcoming={goUpcoming}
+        onGoStudios={() => goStudios()}
+        onOpenMovieDetail={goMovieDetail}
+        onPickShowtime={goSeatSelection}
+        onApplyCatalogFilter={handleApplyCatalogFilter}
+      />
+
+      <main className="flex-1">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={routeKey}
+            initial={reduced ? { opacity: 1 } : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={
+              reduced
+                ? { opacity: 0, transition: { duration: 0.08 } }
+                : {
+                    opacity: 0,
+                    y: -4,
+                    transition: { duration: 0.14, ease: EASE_EXIT },
+                  }
+            }
+            transition={{
+              duration: reduced ? 0.1 : 0.24,
+              ease: EASE_OUT_EXPO,
+            }}
+          >
+            {route.name === 'home' && (
+              <HomePage
+                nowPlaying={nowPlaying}
+                upcoming={upcoming}
+                isLoading={isLoading}
+                errorMessage={errorMessage}
+                onRetry={() => void loadMovies()}
+                onOpenMovieDetail={goMovieDetail}
+                onPickShowtime={goSeatSelection}
+                onGoUpcoming={goUpcoming}
+                onGoStudios={() => goStudios()}
+              />
+            )}
+
+            {route.name === 'upcoming' && (
+              <UpcomingPage
+                movies={upcoming}
+                isLoading={isLoading}
+                errorMessage={errorMessage}
+                onRetry={() => void loadMovies()}
+                onOpenMovieDetail={goMovieDetail}
+                onGoHome={() => goHome('sedang-tayang')}
+              />
+            )}
+
+            {route.name === 'studios' && (
+              <StudiosPage
+                nowPlaying={nowPlaying}
+                onOpenMovieDetail={goMovieDetail}
+                onPickShowtime={goSeatSelection}
+              />
+            )}
+
+            {route.name === 'movie_detail' && (
+              <MovieDetailPage
+                movieId={route.movieId}
+                initialMovie={
+                  movieCache[route.movieId] ??
+                  nowPlaying.find((m) => m.id === route.movieId) ??
+                  upcoming.find((m) => m.id === route.movieId)
+                }
+                onBack={() => goHome('sedang-tayang')}
+                onPickShowtime={goSeatSelection}
+                onGoStudios={() => goStudios()}
+              />
+            )}
+
+            {route.name === 'seat_selection' && (
+              <SeatSelectionPage
+                movie={activeSeatMovie}
+                showtime={activeSeatShowtime}
+                onChangeShowtime={goSeatSelection}
+                onBackToDetail={() => {
+                  if (activeSeatMovie) {
+                    goMovieDetail(activeSeatMovie)
+                  } else {
+                    goHome('sedang-tayang')
+                  }
+                }}
+              />
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </main>
+
+      <footer className="border-t border-[#332b1c] bg-[#0e0c09]">
+        <div className="mx-auto flex max-w-[1380px] flex-col justify-between gap-4 px-5 py-7 md:flex-row md:items-center md:px-10">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex h-8 w-8 items-center justify-center border border-[#3b311f] bg-[#12100c] p-1">
+              <img
+                src="/logo.png"
+                alt="Logo Nontonin"
+                width={22}
+                height={22}
+                loading="lazy"
+                className="h-5 w-5 object-contain"
+              />
+            </span>
+            <p className="text-xs text-[#c2b8a3]">
+              Nontonin · Data film dari TMDB API (tidak disponsori atau
+              disertifikasi TMDB). Lokasi bioskop &amp; jadwal saat ini berupa
+              simulasi lokal.
+            </p>
+          </div>
+
+          <nav
+            aria-label="Tautan bawah"
+            className="flex flex-wrap gap-6 text-xs font-bold uppercase tracking-[0.07em] text-[#d7cfbf]"
+          >
+            <button
+              type="button"
+              onClick={() => goHome('sedang-tayang')}
+              className="hover:text-[#ffc24a]"
+            >
+              Sedang Tayang
+            </button>
+            <button
+              type="button"
+              onClick={goUpcoming}
+              className="hover:text-[#ffc24a]"
+            >
+              Segera Hadir
+            </button>
+            <button
+              type="button"
+              onClick={() => goStudios()}
+              className="hover:text-[#ffc24a]"
+            >
+              Studio
+            </button>
+          </nav>
+        </div>
+      </footer>
+    </div>
+  )
+}
+
+export default App
