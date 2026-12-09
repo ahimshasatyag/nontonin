@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { smoothScrollToElement, smoothScrollToTop } from '@/hooks/useSmoothScroll'
 import type { ShowtimeItem } from '@/types/cinema'
 import type { TmdbMovieSummary } from '@/types/tmdb'
 
@@ -86,23 +87,21 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
     set({ route: { name: 'home', section } })
     if (section) {
       window.setTimeout(() => {
-        document
-          .getElementById(section)
-          ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        smoothScrollToElement(section)
       }, 60)
     } else {
-      window.scrollTo({ top: 0, behavior: alreadyHome ? 'smooth' : 'instant' })
+      smoothScrollToTop(!alreadyHome)
     }
   },
   goUpcoming: () => {
     pushPath('/segera-hadir')
     set({ route: { name: 'upcoming' } })
-    window.scrollTo({ top: 0, behavior: 'instant' })
+    smoothScrollToTop(true)
   },
   goStudios: (venueId) => {
     pushPath('/studio')
     set({ route: { name: 'studios', venueId } })
-    window.scrollTo({ top: 0, behavior: 'instant' })
+    smoothScrollToTop(true)
   },
   goMovieDetail: (movie) => {
     pushPath(`/film/${movie.id}`)
@@ -111,7 +110,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
       movieCache: { ...state.movieCache, [movie.id]: movie },
       route: { name: 'movie_detail', movieId: movie.id },
     }))
-    window.scrollTo({ top: 0, behavior: 'instant' })
+    smoothScrollToTop(true)
   },
   goSeatSelection: (movie, showtime) => {
     pushPath(`/kursi/${movie.id}/${encodeURIComponent(showtime.id)}`)
@@ -124,7 +123,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
         showtimeId: showtime.id,
       },
     }))
-    window.scrollTo({ top: 0, behavior: 'instant' })
+    smoothScrollToTop(true)
   },
   syncFromLocation: () => {
     set({ route: parseRouteFromLocation() })

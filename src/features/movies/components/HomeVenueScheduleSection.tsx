@@ -83,11 +83,12 @@ export function HomeVenueScheduleSection({
       </Reveal>
 
       {/* Venue Selector Strip */}
-      <div
-        role="tablist"
-        aria-label="Pilih lokasi bioskop Nontonin"
-        className="flex flex-wrap gap-1.5 border-b border-[#332b1c] pb-5"
-      >
+      <Reveal delay={0.05} y={22}>
+        <div
+          role="tablist"
+          aria-label="Pilih lokasi bioskop Nontonin"
+          className="flex flex-wrap gap-1.5 border-b border-[#332b1c] pb-5"
+        >
         {CINEMA_VENUES.map((venue) => {
           const selected = venue.id === activeVenue.id
           return (
@@ -114,11 +115,13 @@ export function HomeVenueScheduleSection({
             </button>
           )
         })}
-      </div>
+        </div>
+      </Reveal>
 
       {/* Asymmetric Split: Venue Metadata (Left) + Live Schedule Ledger (Right) */}
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <aside className="flex flex-col justify-between gap-5 border border-[#332b1c] bg-[#1b1812] p-5 md:p-6 lg:col-span-4">
+        <Reveal delay={0.06} y={24} wrapperClassName="lg:col-span-4" className="h-full">
+          <aside className="flex h-full flex-col justify-between gap-5 border border-[#332b1c] bg-[#1b1812] p-5 md:p-6">
           <div>
             <h3 className="font-display text-3xl font-extrabold uppercase leading-tight text-[#f4efe4]">
               {activeVenue.name}
@@ -168,9 +171,11 @@ export function HomeVenueScheduleSection({
           >
             Lihat Spesifikasi Lengkap Cabang
           </button>
-        </aside>
+          </aside>
+        </Reveal>
 
-        <div className="border border-[#332b1c] bg-[#1b1812] p-5 md:p-6 lg:col-span-8">
+        <Reveal delay={0.12} y={24} wrapperClassName="lg:col-span-8" className="h-full">
+          <div className="h-full border border-[#332b1c] bg-[#1b1812] p-5 md:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2d2518] pb-3.5">
             <h3 className="text-xs font-bold uppercase tracking-[0.08em] text-[#e5a32b]">
               Tayang Hari Ini di {activeVenue.name}
@@ -267,7 +272,8 @@ export function HomeVenueScheduleSection({
               })}
             </div>
           )}
-        </div>
+          </div>
+        </Reveal>
       </div>
     </section>
   )

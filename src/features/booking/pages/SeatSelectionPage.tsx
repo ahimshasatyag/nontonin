@@ -90,8 +90,7 @@ export function SeatSelectionPage({
         className="mx-auto max-w-[1380px] px-5 py-7 md:px-10 md:py-10"
       >
         <Reveal
-          immediate
-          y={10}
+          y={20}
           className="mb-5 flex flex-col justify-between gap-4 border border-[#332b1c] bg-[#1b1812] p-4 lg:flex-row lg:items-center"
         >
           <div className="flex items-center gap-3.5">
@@ -157,21 +156,27 @@ export function SeatSelectionPage({
           )}
         </Reveal>
 
-        <CinemaPovDemo
-          studioId={activeShowtime?.studioId}
-          movieTitle={movie?.title}
-          showtimeLabel={
-            activeShowtime
-              ? `${activeShowtime.timeLabel} · ${activeShowtime.studioType}`
-              : undefined
-          }
-          seedNumber={
-            movie && activeShowtime ? movie.id + activeShowtime.studioId : 101
-          }
-        />
+        <Reveal delay={0.06} y={24}>
+          <CinemaPovDemo
+            studioId={activeShowtime?.studioId}
+            movieTitle={movie?.title}
+            showtimeLabel={
+              activeShowtime
+                ? `${activeShowtime.timeLabel} · ${activeShowtime.studioType}`
+                : undefined
+            }
+            seedNumber={
+              movie && activeShowtime ? movie.id + activeShowtime.studioId : 101
+            }
+          />
+        </Reveal>
 
         {/* Checkout Hold Summary */}
-        <div className="mt-5 flex flex-col justify-between gap-4 border border-[#332b1c] bg-[#1b1812] p-4 sm:flex-row sm:items-center">
+        <Reveal
+          delay={0.08}
+          y={22}
+          className="mt-5 flex flex-col justify-between gap-4 border border-[#332b1c] bg-[#1b1812] p-4 sm:flex-row sm:items-center"
+        >
           <div className="space-y-1">
             <div className="text-xs font-bold uppercase tracking-[0.07em] text-[#e5a32b]">
               Ringkasan Pemesanan (Simulasi Lokal)
@@ -225,7 +230,7 @@ export function SeatSelectionPage({
                 : 'Kunci Kursi 10 Menit'}
             </button>
           </div>
-        </div>
+        </Reveal>
       </section>
     </div>
   )

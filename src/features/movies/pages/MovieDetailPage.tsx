@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { RevealItem } from '@/components/motion/Reveal'
+import { Reveal, RevealItem } from '@/components/motion/Reveal'
 import {
   buildShowtimesForMovie,
   CINEMA_VENUES,
@@ -713,7 +713,7 @@ export function MovieDetailPage({
         aria-labelledby="heading-detail-showtimes"
         className="mx-auto max-w-[1380px] px-5 py-12 md:px-10 md:py-16"
       >
-        <div className="flex flex-col justify-between gap-4 border-b border-[#332b1c] pb-6 lg:flex-row lg:items-end">
+        <Reveal className="flex flex-col justify-between gap-4 border-b border-[#332b1c] pb-6 lg:flex-row lg:items-end">
           <div>
             <h2
               id="heading-detail-showtimes"
@@ -758,34 +758,36 @@ export function MovieDetailPage({
               </button>
             ))}
           </div>
-        </div>
+        </Reveal>
 
         {/* Studio Type filter row */}
-        <div
-          role="tablist"
-          aria-label="Filter tipe studio"
-          className="mt-4 flex flex-wrap gap-1.5"
-        >
-          {STUDIO_FILTERS.map((tab) => {
-            const active = studioFilter === tab.value
-            return (
-              <button
-                key={tab.value}
-                role="tab"
-                type="button"
-                aria-selected={active}
-                onClick={() => setStudioFilter(tab.value)}
-                className={`min-h-9 border px-3.5 py-1.5 text-xs font-bold uppercase tracking-[0.07em] transition-colors ${
-                  active
-                    ? 'border-[#ffc24a] bg-[#2a2110] text-[#ffd55a]'
-                    : 'border-[#332b1c] bg-[#1b1812] text-[#c2b8a3] hover:text-[#f4efe4]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            )
-          })}
-        </div>
+        <Reveal delay={0.06} y={20}>
+          <div
+            role="tablist"
+            aria-label="Filter tipe studio"
+            className="mt-4 flex flex-wrap gap-1.5"
+          >
+            {STUDIO_FILTERS.map((tab) => {
+              const active = studioFilter === tab.value
+              return (
+                <button
+                  key={tab.value}
+                  role="tab"
+                  type="button"
+                  aria-selected={active}
+                  onClick={() => setStudioFilter(tab.value)}
+                  className={`min-h-9 border px-3.5 py-1.5 text-xs font-bold uppercase tracking-[0.07em] transition-colors ${
+                    active
+                      ? 'border-[#ffc24a] bg-[#2a2110] text-[#ffd55a]'
+                      : 'border-[#332b1c] bg-[#1b1812] text-[#c2b8a3] hover:text-[#f4efe4]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              )
+            })}
+          </div>
+        </Reveal>
 
         {/* Venues + Showtime slots */}
         {groupedVenues.length === 0 ? (

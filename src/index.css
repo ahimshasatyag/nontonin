@@ -99,7 +99,6 @@
 }
 
 html {
-  scroll-behavior: smooth;
   background-color: var(--obsidian);
   color: var(--alabaster);
   font-family: var(--font-sans);

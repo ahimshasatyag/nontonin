@@ -127,7 +127,7 @@ export function UpcomingPage({
     <div className="min-h-screen bg-[#12100c] pt-[74px] text-[#f4efe4] md:pt-[84px]">
       <section className="mx-auto max-w-[1380px] px-5 py-10 md:px-10 md:py-14">
         {/* Page Header + Search */}
-        <div className="flex flex-col justify-between gap-6 border-b border-[#332b1c] pb-7 lg:flex-row lg:items-end">
+        <Reveal className="flex flex-col justify-between gap-6 border-b border-[#332b1c] pb-7 lg:flex-row lg:items-end">
           <div>
             <ApertureReveal delay={0.04}>
               <h1 className="font-display text-4xl font-extrabold uppercase leading-none tracking-[-0.02em] text-[#f4efe4] md:text-6xl">
@@ -169,11 +169,15 @@ export function UpcomingPage({
               )}
             </div>
           </div>
-        </div>
+        </Reveal>
 
         {/* Genre & Saved Filter Bar */}
         {!isLoading && !errorMessage && sortedMovies.length > 0 && (
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+          <Reveal
+            delay={0.06}
+            y={20}
+            className="mt-6 flex flex-wrap items-center justify-between gap-3"
+          >
             <div
               role="group"
               aria-label="Filter genre film mendatang"
@@ -224,7 +228,7 @@ export function UpcomingPage({
             >
               Pengingat Tersimpan ({savedIds.length})
             </button>
-          </div>
+          </Reveal>
         )}
 
         {/* Loading State */}

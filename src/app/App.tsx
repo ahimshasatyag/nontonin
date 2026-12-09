@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { EASE_EXIT, EASE_OUT_EXPO } from '@/components/motion/Reveal'
+import { EASE_EXIT, EASE_OUT_EXPO, Reveal } from '@/components/motion/Reveal'
 import { buildShowtimesForMovie } from '@/features/booking/data/localSeed'
 import { SeatSelectionPage } from '@/features/booking/pages/SeatSelectionPage'
 import { StudiosPage } from '@/features/booking/pages/StudiosPage'
@@ -8,6 +8,7 @@ import { StickyNavbar } from '@/features/movies/components/StickyNavbar'
 import { HomePage } from '@/features/movies/pages/HomePage'
 import { MovieDetailPage } from '@/features/movies/pages/MovieDetailPage'
 import { UpcomingPage } from '@/features/movies/pages/UpcomingPage'
+import { useSmoothScroll } from '@/hooks/useSmoothScroll'
 import {
   getNowPlayingEnOverviews,
   getNowPlayingMovies,
@@ -18,6 +19,7 @@ import { useNavigationStore } from '@/stores/useNavigationStore'
 import type { TmdbMovieSummary } from '@/types/tmdb'
 
 export function App() {
+  useSmoothScroll()
   const [nowPlaying, setNowPlaying] = useState<TmdbMovieSummary[]>([])
   const [upcoming, setUpcoming] = useState<TmdbMovieSummary[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -231,7 +233,10 @@ export function App() {
       </main>
 
       <footer className="border-t border-[#332b1c] bg-[#0e0c09]">
-        <div className="mx-auto flex max-w-[1380px] flex-col justify-between gap-4 px-5 py-7 md:flex-row md:items-center md:px-10">
+        <Reveal
+          y={18}
+          className="mx-auto flex max-w-[1380px] flex-col justify-between gap-4 px-5 py-7 md:flex-row md:items-center md:px-10"
+        >
           <div className="flex items-center gap-3">
             <span className="inline-flex h-8 w-8 items-center justify-center border border-[#3b311f] bg-[#12100c] p-1">
               <img
@@ -276,7 +281,7 @@ export function App() {
               Studio
             </button>
           </nav>
-        </div>
+        </Reveal>
       </footer>
     </div>
   )

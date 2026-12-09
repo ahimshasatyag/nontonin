@@ -130,22 +130,16 @@ export function StickyNavbar({
       initial={false}
       animate={{
         backgroundColor: isTransparentTop
-          ? 'rgba(12, 10, 8, 0.18)'
-          : 'rgba(18, 16, 12, 0.94)',
+          ? 'rgba(12, 10, 8, 0.22)'
+          : 'rgba(18, 16, 12, 0.96)',
         borderBottomColor: isTransparentTop
           ? 'rgba(255, 194, 74, 0)'
           : 'rgba(255, 194, 74, 0.34)',
       }}
-      transition={{ duration: reduced ? 0.08 : 0.24, ease: EASE_OUT_EXPO }}
-      className={`fixed inset-x-0 top-0 z-40 border-b text-[#f4efe4] ${
-        isTransparentTop ? '' : 'backdrop-blur-md'
-      }`}
+      transition={{ duration: reduced ? 0.08 : 0.22, ease: EASE_OUT_EXPO }}
+      className="fixed inset-x-0 top-0 z-40 border-b text-[#f4efe4]"
     >
-      <div
-        className={`relative mx-auto flex max-w-[1380px] items-center justify-between gap-4 px-5 transition-[padding] duration-200 md:px-10 ${
-          scrolled ? 'py-2.5' : 'py-4 md:py-5'
-        }`}
-      >
+      <div className="relative mx-auto flex h-[68px] max-w-[1380px] items-center justify-between gap-4 px-5 md:h-[76px] md:px-10">
         {/* Brand Wordmark: nontonin_logo.jpg */}
         <button
           type="button"

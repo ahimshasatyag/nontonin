@@ -246,7 +246,7 @@ export function NavbarSearchDropdown({
           </div>
 
           {/* Scrollable Live Results */}
-          <div className="max-h-[320px] overflow-y-auto">
+          <div data-lenis-prevent className="max-h-[320px] overflow-y-auto">
             {isLoading && indexedMovies.length === 0 ? (
               <div className="px-4 py-6 text-center text-xs text-[#c2b8a3]">
                 Mengambil daftar film dari TMDB Indonesia...
