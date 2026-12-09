@@ -10,10 +10,11 @@ import type {
 } from '@/types/cinema'
 
 export const CINEMA_VENUES: CinemaVenue[] = [
+  // Jakarta
   {
     id: 'gi-jakarta',
     name: 'Nontonin Grand Indonesia',
-    city: 'Jakarta Pusat',
+    city: 'Jakarta',
     address: 'West Mall Lt. 8, Jl. M.H. Thamrin No. 1, Jakarta Pusat',
     studioIds: [1, 2, 3, 4],
     facilities: ['IMAX Laser', 'Dolby Atmos', 'Premiere Lounge', 'Akses Kursi Roda'],
@@ -21,7 +22,7 @@ export const CINEMA_VENUES: CinemaVenue[] = [
   {
     id: 'sency-jakarta',
     name: 'Nontonin Senayan City',
-    city: 'Jakarta Selatan',
+    city: 'Jakarta',
     address: 'Lt. 5, Jl. Asia Afrika Lot 19, Gelora, Jakarta Selatan',
     studioIds: [2, 3, 4],
     facilities: ['Dolby Atmos', 'Premiere Lounge', 'Akses Kursi Roda'],
@@ -29,16 +30,153 @@ export const CINEMA_VENUES: CinemaVenue[] = [
   {
     id: 'pim-jakarta',
     name: 'Nontonin Pondok Indah',
-    city: 'Jakarta Selatan',
+    city: 'Jakarta',
     address: 'PIM 2 Lt. 3, Jl. Metro Pondok Indah, Jakarta Selatan',
     studioIds: [1, 4],
     facilities: ['IMAX Laser', 'Sweetbox', 'Akses Kursi Roda'],
   },
   {
+    id: 'mkg-jakarta',
+    name: 'Nontonin Kelapa Gading',
+    city: 'Jakarta',
+    address: 'Mall Kelapa Gading 3 Lt. 3, Jl. Boulevard Kelapa Gading, Jakarta Utara',
+    studioIds: [1, 2, 4],
+    facilities: ['IMAX Laser', 'Dolby Atmos', 'Sweetbox', 'Akses Kursi Roda'],
+  },
+  {
+    id: 'cp-jakarta',
+    name: 'Nontonin Central Park',
+    city: 'Jakarta',
+    address: 'Lt. 3, Jl. Letjen S. Parman Kav. 28, Jakarta Barat',
+    studioIds: [2, 3, 4],
+    facilities: ['Dolby Atmos', 'Premiere Lounge', 'Akses Kursi Roda'],
+  },
+  // Tangerang
+  {
+    id: 'aeon-bsd-tangerang',
+    name: 'Nontonin AEON Mall BSD',
+    city: 'Tangerang',
+    address: 'Lt. 3, Jl. BSD Raya Utama, Pagedangan, Kab. Tangerang',
+    studioIds: [1, 2, 4],
+    facilities: ['IMAX Laser', 'Dolby Atmos', 'Akses Kursi Roda'],
+  },
+  {
+    id: 'sms-tangerang',
+    name: 'Nontonin Summarecon Mall Serpong',
+    city: 'Tangerang',
+    address: 'Lt. 2, Jl. Boulevard Gading Serpong, Tangerang',
+    studioIds: [2, 4],
+    facilities: ['Dolby Atmos', 'Sweetbox', 'Akses Kursi Roda'],
+  },
+  // Bekasi
+  {
+    id: 'smb-bekasi',
+    name: 'Nontonin Summarecon Mall Bekasi',
+    city: 'Bekasi',
+    address: 'Lt. 3, Jl. Boulevard Ahmad Yani, Marga Mulya, Bekasi',
+    studioIds: [1, 4],
+    facilities: ['IMAX Laser', 'Sweetbox', 'Akses Kursi Roda'],
+  },
+  // Bandung
+  {
     id: 'pvj-bandung',
     name: 'Nontonin Paris Van Java',
     city: 'Bandung',
     address: 'Resort Level, Jl. Sukajadi No. 131-139, Bandung',
+    studioIds: [2, 4],
+    facilities: ['Dolby Atmos', 'Sweetbox', 'Akses Kursi Roda'],
+  },
+  {
+    id: 'paskal-bandung',
+    name: 'Nontonin 23 Paskal',
+    city: 'Bandung',
+    address: 'Lt. 3, Jl. Pasir Kaliki No. 25-27, Andir, Bandung',
+    studioIds: [1, 3, 4],
+    facilities: ['IMAX Laser', 'Premiere Lounge', 'Akses Kursi Roda'],
+  },
+  // Surabaya
+  {
+    id: 'tp-surabaya',
+    name: 'Nontonin Tunjungan Plaza',
+    city: 'Surabaya',
+    address: 'TP 5 Lt. 5, Jl. Jenderal Basuki Rachmat No. 8-12, Surabaya',
+    studioIds: [1, 2, 3, 4],
+    facilities: ['IMAX Laser', 'Dolby Atmos', 'Premiere Lounge', 'Akses Kursi Roda'],
+  },
+  {
+    id: 'pakuwon-surabaya',
+    name: 'Nontonin Pakuwon Mall',
+    city: 'Surabaya',
+    address: 'Lt. 2, Jl. Mayjen Yono Suwoyo No. 2, Surabaya Barat',
+    studioIds: [1, 2, 4],
+    facilities: ['IMAX Laser', 'Dolby Atmos', 'Akses Kursi Roda'],
+  },
+  // Yogyakarta
+  {
+    id: 'pakuwon-jogja',
+    name: 'Nontonin Pakuwon Mall Jogja',
+    city: 'Yogyakarta',
+    address: 'Lt. 2, Jl. Ring Road Utara, Depok, Sleman, Yogyakarta',
+    studioIds: [2, 4],
+    facilities: ['Dolby Atmos', 'Sweetbox', 'Akses Kursi Roda'],
+  },
+  {
+    id: 'amplaz-jogja',
+    name: 'Nontonin Plaza Ambarrukmo',
+    city: 'Yogyakarta',
+    address: 'Lt. 3, Jl. Laksda Adisucipto, Caturtunggal, Yogyakarta',
+    studioIds: [3, 4],
+    facilities: ['Premiere Lounge', 'Sweetbox', 'Akses Kursi Roda'],
+  },
+  // Semarang
+  {
+    id: 'paragon-semarang',
+    name: 'Nontonin Paragon City',
+    city: 'Semarang',
+    address: 'Lt. 3, Jl. Pemuda No. 118, Sekayu, Semarang',
+    studioIds: [2, 4],
+    facilities: ['Dolby Atmos', 'Sweetbox', 'Akses Kursi Roda'],
+  },
+  {
+    id: 'dp-semarang',
+    name: 'Nontonin DP Mall',
+    city: 'Semarang',
+    address: 'Lt. 2, Jl. Pemuda No. 150, Sekayu, Semarang',
+    studioIds: [1, 4],
+    facilities: ['IMAX Laser', 'Akses Kursi Roda'],
+  },
+  // Bali
+  {
+    id: 'beachwalk-bali',
+    name: 'Nontonin Beachwalk Kuta',
+    city: 'Bali',
+    address: 'Lt. 2, Jl. Pantai Kuta, Kuta, Badung, Bali',
+    studioIds: [2, 3, 4],
+    facilities: ['Dolby Atmos', 'Premiere Lounge', 'Akses Kursi Roda'],
+  },
+  {
+    id: 'lw-denpasar-bali',
+    name: 'Nontonin Living World Denpasar',
+    city: 'Bali',
+    address: 'Lt. 2, Jl. Gatot Subroto Timur, Tonja, Denpasar, Bali',
+    studioIds: [1, 4],
+    facilities: ['IMAX Laser', 'Sweetbox', 'Akses Kursi Roda'],
+  },
+  // Medan
+  {
+    id: 'sunplaza-medan',
+    name: 'Nontonin Sun Plaza',
+    city: 'Medan',
+    address: 'Lt. 4, Jl. KH. Zainul Arifin No. 7, Madras Hulu, Medan',
+    studioIds: [1, 2, 4],
+    facilities: ['IMAX Laser', 'Dolby Atmos', 'Akses Kursi Roda'],
+  },
+  // Makassar
+  {
+    id: 'tsm-makassar',
+    name: 'Nontonin Trans Studio Mall',
+    city: 'Makassar',
+    address: 'Lt. 2, Jl. Metro Tanjung Bunga, Tamalate, Makassar',
     studioIds: [2, 4],
     facilities: ['Dolby Atmos', 'Sweetbox', 'Akses Kursi Roda'],
   },
@@ -231,7 +369,12 @@ export function getVenueById(venueId: string): CinemaVenue {
   return CINEMA_VENUES.find((v) => v.id === venueId) ?? CINEMA_VENUES[0]
 }
 
+const showtimesCache = new Map<number, ShowtimeItem[]>()
+
 export function buildShowtimesForMovie(movieId: number): ShowtimeItem[] {
+  const cached = showtimesCache.get(movieId)
+  if (cached) return cached
+
   const items: ShowtimeItem[] = []
 
   CINEMA_VENUES.forEach((venue, vIdx) => {
@@ -292,7 +435,9 @@ export function buildShowtimesForMovie(movieId: number): ShowtimeItem[] {
     })
   })
 
-  return items.sort((a, b) => a.timeLabel.localeCompare(b.timeLabel))
+  const sorted = items.sort((a, b) => a.timeLabel.localeCompare(b.timeLabel))
+  showtimesCache.set(movieId, sorted)
+  return sorted
 }
 
 export function formatRupiah(amount: number): string {

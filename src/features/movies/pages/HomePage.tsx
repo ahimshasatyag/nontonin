@@ -7,7 +7,7 @@ import {
 import { HomeStudioClassSection } from '@/features/movies/components/HomeStudioClassSection'
 import { HomeUpcomingPreviewSection } from '@/features/movies/components/HomeUpcomingPreviewSection'
 import { HomeVenueScheduleSection } from '@/features/movies/components/HomeVenueScheduleSection'
-import { useCatalogStore } from '@/stores/useCatalogStore'
+import { useCatalogStore } from '@/features/movies/store/useCatalogStore'
 import type { ShowtimeItem } from '@/types/cinema'
 import type { TmdbMovieSummary } from '@/types/tmdb'
 

@@ -10,7 +10,7 @@ import {
 import nontoninLogo from '@/assets/nontonin_logo.jpg'
 import { EASE_EXIT, EASE_OUT_EXPO } from '@/components/motion/Reveal'
 import { NavbarSearchDropdown } from '@/features/movies/components/NavbarSearchDropdown'
-import type { StudioFilter } from '@/stores/useCatalogStore'
+import type { StudioFilter } from '@/features/movies/store/useCatalogStore'
 import type { AppRoute } from '@/stores/useNavigationStore'
 import type { ShowtimeItem } from '@/types/cinema'
 import type { TmdbMovieSummary } from '@/types/tmdb'

@@ -13,7 +13,7 @@ interface CinemaState {
   setHoveredSeat: (id: number | null) => void
 }
 
-export const useCinemaStore = create<CinemaState>((set) => ({
+export const useCinemaStore = create<CinemaState>()((set) => ({
   studio: null,
   seats: [],
   cameraMode: 'POV',
@@ -36,4 +36,3 @@ export const useCinemaStore = create<CinemaState>((set) => ({
   resetOverview: () => set({ cameraMode: 'OVERVIEW' }),
   setHoveredSeat: (id) => set({ hoveredSeatId: id }),
 }))
-

@@ -20,8 +20,8 @@ import {
   calculateSeatComfort,
   findBestAvailableSeat,
 } from '@/features/cinema-3d/utils/seatComfort'
-import { useBookingStore } from '@/stores/useBookingStore'
-import { useCinemaStore } from '@/stores/useCinemaStore'
+import { useBookingStore } from '@/features/booking/store/useBookingStore'
+import { useCinemaStore } from '@/features/cinema-3d/store/useCinemaStore'
 import type { SeatItem, StudioConfig } from '@/types/cinema'
 
 const COLOR_AVAILABLE = new THREE.Color('#4a3e2b')

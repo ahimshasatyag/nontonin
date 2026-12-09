@@ -23,18 +23,27 @@ export function StudiosPage({
   onPickShowtime,
 }: StudiosPageProps) {
   const [selectedCity, setSelectedCity] = useState<string>('ALL')
+  const [selectedVenueId, setSelectedVenueId] = useState<string>('ALL')
 
   const cities = useMemo(
     () => Array.from(new Set(CINEMA_VENUES.map((v) => v.city))),
     [],
   )
 
-  const filteredVenues = useMemo(
+  const venuesInSelectedCity = useMemo(
     () =>
       CINEMA_VENUES.filter(
         (v) => selectedCity === 'ALL' || v.city === selectedCity,
       ),
     [selectedCity],
+  )
+
+  const filteredVenues = useMemo(
+    () =>
+      venuesInSelectedCity.filter(
+        (v) => selectedVenueId === 'ALL' || v.id === selectedVenueId,
+      ),
+    [venuesInSelectedCity, selectedVenueId],
   )
 
   const moviesByVenue = useMemo(() => {
@@ -74,36 +83,94 @@ export function StudiosPage({
             </p>
           </div>
 
-          <div
-            role="group"
-            aria-label="Filter kota bioskop"
-            className="flex flex-wrap gap-1.5"
-          >
-            <button
-              type="button"
-              onClick={() => setSelectedCity('ALL')}
-              className={`min-h-10 border px-4 py-2 text-xs font-bold uppercase tracking-[0.07em] transition-colors ${
-                selectedCity === 'ALL'
-                  ? 'border-[#ffc24a] bg-[#ffc24a] text-[#0b0b0b]'
-                  : 'border-[#332b1c] bg-[#1b1812] text-[#f4efe4] hover:border-[#c88a1e]'
-              }`}
-            >
-              Semua Kota ({CINEMA_VENUES.length})
-            </button>
-            {cities.map((city) => (
-              <button
-                key={city}
-                type="button"
-                onClick={() => setSelectedCity(city)}
-                className={`min-h-10 border px-4 py-2 text-xs font-bold uppercase tracking-[0.07em] transition-colors ${
-                  selectedCity === city
-                    ? 'border-[#ffc24a] bg-[#ffc24a] text-[#0b0b0b]'
-                    : 'border-[#332b1c] bg-[#1b1812] text-[#f4efe4] hover:border-[#c88a1e]'
-                }`}
+          <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2 lg:w-auto lg:grid-cols-[220px_280px]">
+            <div>
+              <label
+                htmlFor="studio-city-select"
+                className="block text-[10px] font-bold uppercase tracking-[0.08em] text-[#e5a32b]"
               >
-                {city}
-              </button>
-            ))}
+                Pilih Kota
+              </label>
+              <div className="relative mt-1">
+                <select
+                  id="studio-city-select"
+                  value={selectedCity}
+                  onChange={(e) => {
+                    setSelectedCity(e.target.value)
+                    setSelectedVenueId('ALL')
+                  }}
+                  className="min-h-11 w-full appearance-none border border-[#4a3c22] bg-[#1b1812] py-2 pl-3.5 pr-9 text-xs font-bold text-[#f4efe4] transition-colors hover:border-[#ffc24a] focus:border-[#ffc24a] focus:outline-none"
+                >
+                  <option value="ALL">
+                    Semua Kota ({cities.length} daerah)
+                  </option>
+                  {cities.map((city) => {
+                    const count = CINEMA_VENUES.filter(
+                      (v) => v.city === city,
+                    ).length
+                    return (
+                      <option key={city} value={city}>
+                        {city} ({count} bioskop)
+                      </option>
+                    )
+                  })}
+                </select>
+                <svg
+                  aria-hidden="true"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="#ffc24a"
+                  strokeWidth="2"
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                >
+                  <path d="M4 6l4 4 4-4" />
+                </svg>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="studio-venue-select"
+                className="block text-[10px] font-bold uppercase tracking-[0.08em] text-[#e5a32b]"
+              >
+                Pilih Bioskop
+              </label>
+              <div className="relative mt-1">
+                <select
+                  id="studio-venue-select"
+                  value={selectedVenueId}
+                  onChange={(e) => setSelectedVenueId(e.target.value)}
+                  className="min-h-11 w-full appearance-none border border-[#4a3c22] bg-[#1b1812] py-2 pl-3.5 pr-9 text-xs font-bold text-[#ffd55a] transition-colors hover:border-[#ffc24a] focus:border-[#ffc24a] focus:outline-none"
+                >
+                  <option value="ALL" className="bg-[#1b1812] text-[#f4efe4]">
+                    Semua Bioskop ({venuesInSelectedCity.length})
+                  </option>
+                  {venuesInSelectedCity.map((venue) => (
+                    <option
+                      key={venue.id}
+                      value={venue.id}
+                      className="bg-[#1b1812] text-[#f4efe4]"
+                    >
+                      {venue.name}
+                    </option>
+                  ))}
+                </select>
+                <svg
+                  aria-hidden="true"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="#ffc24a"
+                  strokeWidth="2"
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                >
+                  <path d="M4 6l4 4 4-4" />
+                </svg>
+              </div>
+            </div>
           </div>
         </Reveal>
 

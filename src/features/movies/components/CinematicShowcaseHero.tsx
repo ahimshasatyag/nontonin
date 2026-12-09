@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { getTmdbImageUrl } from '@/lib/tmdb'
-import type { StudioFilter } from '@/stores/useCatalogStore'
+import type { StudioFilter } from '@/features/movies/store/useCatalogStore'
 import { useNavigationStore } from '@/stores/useNavigationStore'
 import type { ShowtimeItem } from '@/types/cinema'
 import { TMDB_GENRE_ID_MAP, type TmdbMovieSummary } from '@/types/tmdb'

@@ -7,7 +7,7 @@ import {
   formatRupiah,
 } from '@/features/booking/data/localSeed'
 import { getMovieDetail, getTmdbImageUrl } from '@/lib/tmdb'
-import type { StudioFilter } from '@/stores/useCatalogStore'
+import type { StudioFilter } from '@/features/movies/store/useCatalogStore'
 import type { ShowtimeItem } from '@/types/cinema'
 import type {
   TmdbCastMember,
@@ -87,7 +87,8 @@ export function MovieDetailPage({
   const [detail, setDetail] = useState<TmdbMovieDetail | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const [selectedCity, setSelectedCity] = useState<string>('ALL')
+  const [selectedCity, setSelectedCity] = useState<string>('Jakarta')
+  const [selectedVenueId, setSelectedVenueId] = useState<string>('ALL')
   const [studioFilter, setStudioFilter] = useState<StudioFilter>('ALL')
   const [castPage, setCastPage] = useState(0)
   const [trailerOpen, setTrailerOpen] = useState(false)
@@ -186,10 +187,19 @@ export function MovieDetailPage({
     [],
   )
 
+  const venuesInSelectedCity = useMemo(
+    () =>
+      CINEMA_VENUES.filter(
+        (venue) => selectedCity === 'ALL' || venue.city === selectedCity,
+      ),
+    [selectedCity],
+  )
+
   const groupedVenues = useMemo(() => {
-    return CINEMA_VENUES.filter(
-      (venue) => selectedCity === 'ALL' || venue.city === selectedCity,
-    )
+    return venuesInSelectedCity
+      .filter(
+        (venue) => selectedVenueId === 'ALL' || venue.id === selectedVenueId,
+      )
       .map((venue) => {
         const slots = allShowtimes.filter(
           (slot) =>
@@ -199,7 +209,7 @@ export function MovieDetailPage({
         return { venue, slots }
       })
       .filter((entry) => entry.slots.length > 0)
-  }, [allShowtimes, selectedCity, studioFilter])
+  }, [venuesInSelectedCity, selectedVenueId, allShowtimes, studioFilter])
 
   const backdropUrl = getTmdbImageUrl(
     detail?.backdrop_path ??
@@ -727,36 +737,89 @@ export function MovieDetailPage({
             </p>
           </div>
 
-          <div
-            role="group"
-            aria-label="Filter kota bioskop"
-            className="flex flex-wrap gap-1.5"
-          >
-            <button
-              type="button"
-              onClick={() => setSelectedCity('ALL')}
-              className={`min-h-9 border px-3 py-1.5 text-xs font-bold uppercase tracking-[0.06em] ${
-                selectedCity === 'ALL'
-                  ? 'border-[#ffc24a] bg-[#ffc24a] text-[#0b0b0b]'
-                  : 'border-[#332b1c] bg-[#1b1812] text-[#f4efe4] hover:border-[#c88a1e]'
-              }`}
-            >
-              Semua Kota
-            </button>
-            {cities.map((city) => (
-              <button
-                key={city}
-                type="button"
-                onClick={() => setSelectedCity(city)}
-                className={`min-h-9 border px-3 py-1.5 text-xs font-bold uppercase tracking-[0.06em] ${
-                  selectedCity === city
-                    ? 'border-[#ffc24a] bg-[#ffc24a] text-[#0b0b0b]'
-                    : 'border-[#332b1c] bg-[#1b1812] text-[#f4efe4] hover:border-[#c88a1e]'
-                }`}
+          <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2 lg:w-auto lg:grid-cols-[210px_270px]">
+            <div>
+              <label
+                htmlFor="detail-city-select"
+                className="block text-[10px] font-bold uppercase tracking-[0.08em] text-[#e5a32b]"
               >
-                {city}
-              </button>
-            ))}
+                Pilih Kota
+              </label>
+              <div className="relative mt-1">
+                <select
+                  id="detail-city-select"
+                  value={selectedCity}
+                  onChange={(e) => {
+                    setSelectedCity(e.target.value)
+                    setSelectedVenueId('ALL')
+                  }}
+                  className="min-h-10 w-full appearance-none border border-[#4a3c22] bg-[#1b1812] py-2 pl-3 pr-9 text-xs font-bold text-[#f4efe4] transition-colors hover:border-[#ffc24a] focus:border-[#ffc24a] focus:outline-none"
+                >
+                  <option value="ALL">
+                    Semua Kota ({cities.length} daerah)
+                  </option>
+                  {cities.map((city) => (
+                    <option key={city} value={city}>
+                      {city}
+                    </option>
+                  ))}
+                </select>
+                <svg
+                  aria-hidden="true"
+                  width="13"
+                  height="13"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="#ffc24a"
+                  strokeWidth="2"
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                >
+                  <path d="M4 6l4 4 4-4" />
+                </svg>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="detail-venue-select"
+                className="block text-[10px] font-bold uppercase tracking-[0.08em] text-[#e5a32b]"
+              >
+                Pilih Bioskop
+              </label>
+              <div className="relative mt-1">
+                <select
+                  id="detail-venue-select"
+                  value={selectedVenueId}
+                  onChange={(e) => setSelectedVenueId(e.target.value)}
+                  className="min-h-10 w-full appearance-none border border-[#4a3c22] bg-[#1b1812] py-2 pl-3 pr-9 text-xs font-bold text-[#ffd55a] transition-colors hover:border-[#ffc24a] focus:border-[#ffc24a] focus:outline-none"
+                >
+                  <option value="ALL" className="bg-[#1b1812] text-[#f4efe4]">
+                    Semua Bioskop ({venuesInSelectedCity.length})
+                  </option>
+                  {venuesInSelectedCity.map((venue) => (
+                    <option
+                      key={venue.id}
+                      value={venue.id}
+                      className="bg-[#1b1812] text-[#f4efe4]"
+                    >
+                      {venue.name}
+                    </option>
+                  ))}
+                </select>
+                <svg
+                  aria-hidden="true"
+                  width="13"
+                  height="13"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="#ffc24a"
+                  strokeWidth="2"
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                >
+                  <path d="M4 6l4 4 4-4" />
+                </svg>
+              </div>
+            </div>
           </div>
         </Reveal>
 
@@ -799,6 +862,7 @@ export function MovieDetailPage({
               type="button"
               onClick={() => {
                 setSelectedCity('ALL')
+                setSelectedVenueId('ALL')
                 setStudioFilter('ALL')
               }}
               className="mt-4 inline-flex min-h-10 items-center bg-[#ffc24a] px-4 py-2 text-xs font-bold uppercase tracking-[0.07em] text-[#0b0b0b]"

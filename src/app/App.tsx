@@ -14,7 +14,7 @@ import {
   getNowPlayingMovies,
   getUpcomingMovies,
 } from '@/lib/tmdb'
-import { type StudioFilter, useCatalogStore } from '@/stores/useCatalogStore'
+import { type StudioFilter, useCatalogStore } from '@/features/movies/store/useCatalogStore'
 import { useNavigationStore } from '@/stores/useNavigationStore'
 import type { TmdbMovieSummary } from '@/types/tmdb'
 

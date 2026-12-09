@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { EASE_EXIT, EASE_OUT_EXPO } from '@/components/motion/Reveal'
 import { buildShowtimesForMovie } from '@/features/booking/data/localSeed'
 import { getTmdbImageUrl } from '@/lib/tmdb'
-import type { StudioFilter } from '@/stores/useCatalogStore'
+import type { StudioFilter } from '@/features/movies/store/useCatalogStore'
 import type { ShowtimeItem } from '@/types/cinema'
 import { TMDB_GENRE_ID_MAP, type TmdbMovieSummary } from '@/types/tmdb'
 

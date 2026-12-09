@@ -7,8 +7,8 @@ import {
 } from '@/features/booking/data/localSeed'
 import { CinemaPovDemo } from '@/features/cinema-3d/components/CinemaPovDemo'
 import { getTmdbImageUrl } from '@/lib/tmdb'
-import { useBookingStore } from '@/stores/useBookingStore'
-import { useCinemaStore } from '@/stores/useCinemaStore'
+import { useBookingStore } from '@/features/booking/store/useBookingStore'
+import { useCinemaStore } from '@/features/cinema-3d/store/useCinemaStore'
 import type { ShowtimeItem } from '@/types/cinema'
 import type { TmdbMovieSummary } from '@/types/tmdb'
 

@@ -10,7 +10,7 @@ interface CatalogState {
   setSearchQuery: (query: string) => void
 }
 
-export const useCatalogStore = create<CatalogState>((set) => ({
+export const useCatalogStore = create<CatalogState>()((set) => ({
   studioFilter: 'ALL',
   searchQuery: '',
   setStudioFilter: (studioFilter) => set({ studioFilter }),
