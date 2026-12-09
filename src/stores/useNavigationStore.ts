@@ -38,6 +38,10 @@ function parseRouteFromLocation(): AppRoute {
     return { name: 'studios' }
   }
 
+  if (pathname === '/sedang-tayang') {
+    return { name: 'home', section: 'sedang-tayang' }
+  }
+
   const filmMatch = pathname.match(/^\/film\/(\d+)$/)
   if (filmMatch) {
     return { name: 'movie_detail', movieId: Number(filmMatch[1]) }
@@ -52,7 +56,9 @@ function parseRouteFromLocation(): AppRoute {
     }
   }
 
+  // Normalize legacy hash URL (/#sedang-tayang) to clean path (/sedang-tayang)
   if (hash === '#sedang-tayang') {
+    window.history.replaceState({}, '', '/sedang-tayang')
     return { name: 'home', section: 'sedang-tayang' }
   }
   return { name: 'home' }
@@ -60,7 +66,7 @@ function parseRouteFromLocation(): AppRoute {
 
 function pushPath(path: string) {
   if (typeof window === 'undefined') return
-  if (window.location.pathname + window.location.hash !== path) {
+  if (window.location.pathname !== path || window.location.hash !== '') {
     window.history.pushState({}, '', path)
   }
 }
@@ -83,7 +89,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
     })),
   goHome: (section) => {
     const alreadyHome = get().route.name === 'home'
-    pushPath(section ? `/#${section}` : '/')
+    pushPath(section ? `/${section}` : '/')
     set({ route: { name: 'home', section } })
     if (section) {
       window.setTimeout(() => {

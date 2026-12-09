@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Reveal, RevealItem } from '@/components/motion/Reveal'
+import { SearchableDropdown } from '@/components/SearchableDropdown'
+import { BTN_DARK } from '@/components/ui/buttonStyles'
 import {
   buildShowtimesForMovie,
   CINEMA_VENUES,
@@ -399,28 +401,30 @@ export function MovieDetailPage({
             <button
               type="button"
               onClick={handleBackSmooth}
-              className="inline-flex min-h-10 items-center gap-2 border border-[#f4efe4]/30 bg-[#12100c]/70 px-4 py-2 text-xs font-bold uppercase tracking-[0.07em] text-[#f4efe4] transition-colors hover:border-[#ffc24a] hover:text-[#ffd55a]"
+              className={`${BTN_DARK} inline-flex min-h-10 items-center border-[#f4efe4]/30 bg-[#12100c]/75 px-4 py-2 text-xs font-bold uppercase tracking-[0.07em]`}
             >
-              <svg
-                aria-hidden="true"
-                width="14"
-                height="14"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path d="M10 3.5L5.5 8l4.5 4.5" />
-              </svg>
-              <span>Kembali</span>
+              <span className="relative z-[1] inline-flex items-center gap-2">
+                <svg
+                  aria-hidden="true"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                >
+                  <path d="M10 3.5L5.5 8l4.5 4.5" />
+                </svg>
+                <span>Kembali</span>
+              </span>
             </button>
 
             <button
               type="button"
               onClick={onGoStudios}
-              className="inline-flex min-h-10 items-center border border-[#3b311f] bg-[#12100c]/75 px-4 py-2 text-xs font-semibold uppercase tracking-[0.06em] text-[#e5a32b] transition-colors hover:border-[#ffc24a]"
+              className={`${BTN_DARK} inline-flex min-h-10 items-center border-[#3b311f] bg-[#12100c]/80 px-4 py-2 text-xs font-semibold uppercase tracking-[0.06em] text-[#e5a32b]`}
             >
-              Semua Lokasi Bioskop
+              <span className="relative z-[1]">Semua Lokasi Bioskop</span>
             </button>
           </motion.div>
 
@@ -549,7 +553,7 @@ export function MovieDetailPage({
                       {Array.from({ length: 3 }).map((_, i) => (
                         <div
                           key={`cast-sk-${i}`}
-                          className="aspect-[4/3] border border-[#2c2417] bg-[#1b1812]/80"
+                          className="aspect-[2/3] border border-[#2c2417] bg-[#1b1812]/80"
                         />
                       ))}
                     </div>
@@ -581,15 +585,15 @@ export function MovieDetailPage({
                                 )
                                 return (
                                   <div key={actor.id} className="min-w-0">
-                                    <div className="aspect-[4/3] w-full overflow-hidden border border-[#f4efe4]/22 bg-[#1b1812]">
+                                    <div className="aspect-[2/3] w-full overflow-hidden border border-[#f4efe4]/22 bg-[#1b1812]">
                                       {photoUrl ? (
                                         <img
                                           src={photoUrl}
                                           alt={actor.name}
                                           width={185}
-                                          height={139}
+                                          height={278}
                                           decoding="async"
-                                          className="h-full w-full object-cover object-top"
+                                          className="h-full w-full object-cover object-[50%_20%]"
                                         />
                                       ) : (
                                         <div className="flex h-full w-full items-center justify-center text-xs font-bold text-[#c2b8a3]">
@@ -745,37 +749,30 @@ export function MovieDetailPage({
               >
                 Pilih Kota
               </label>
-              <div className="relative mt-1">
-                <select
+              <div className="mt-1">
+                <SearchableDropdown
                   id="detail-city-select"
+                  ariaLabel="Pilih kota"
                   value={selectedCity}
-                  onChange={(e) => {
-                    setSelectedCity(e.target.value)
+                  onChange={(value) => {
+                    setSelectedCity(value)
                     setSelectedVenueId('ALL')
                   }}
-                  className="min-h-10 w-full appearance-none border border-[#4a3c22] bg-[#1b1812] py-2 pl-3 pr-9 text-xs font-bold text-[#f4efe4] transition-colors hover:border-[#ffc24a] focus:border-[#ffc24a] focus:outline-none"
-                >
-                  <option value="ALL">
-                    Semua Kota ({cities.length} daerah)
-                  </option>
-                  {cities.map((city) => (
-                    <option key={city} value={city}>
-                      {city}
-                    </option>
-                  ))}
-                </select>
-                <svg
-                  aria-hidden="true"
-                  width="13"
-                  height="13"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="#ffc24a"
-                  strokeWidth="2"
-                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
-                >
-                  <path d="M4 6l4 4 4-4" />
-                </svg>
+                  options={[
+                    {
+                      value: 'ALL',
+                      label: `Semua Kota (${cities.length} daerah)`,
+                    },
+                    ...cities.map((city) => ({
+                      value: city,
+                      label: city,
+                    })),
+                  ]}
+                  placeholder="Pilih kota..."
+                  searchPlaceholder="Cari kota..."
+                  emptyText="Kota tidak ditemukan"
+                  size="md"
+                />
               </div>
             </div>
 
@@ -786,38 +783,29 @@ export function MovieDetailPage({
               >
                 Pilih Bioskop
               </label>
-              <div className="relative mt-1">
-                <select
+              <div className="mt-1">
+                <SearchableDropdown
                   id="detail-venue-select"
+                  ariaLabel="Pilih bioskop"
                   value={selectedVenueId}
-                  onChange={(e) => setSelectedVenueId(e.target.value)}
-                  className="min-h-10 w-full appearance-none border border-[#4a3c22] bg-[#1b1812] py-2 pl-3 pr-9 text-xs font-bold text-[#ffd55a] transition-colors hover:border-[#ffc24a] focus:border-[#ffc24a] focus:outline-none"
-                >
-                  <option value="ALL" className="bg-[#1b1812] text-[#f4efe4]">
-                    Semua Bioskop ({venuesInSelectedCity.length})
-                  </option>
-                  {venuesInSelectedCity.map((venue) => (
-                    <option
-                      key={venue.id}
-                      value={venue.id}
-                      className="bg-[#1b1812] text-[#f4efe4]"
-                    >
-                      {venue.name}
-                    </option>
-                  ))}
-                </select>
-                <svg
-                  aria-hidden="true"
-                  width="13"
-                  height="13"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="#ffc24a"
-                  strokeWidth="2"
-                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
-                >
-                  <path d="M4 6l4 4 4-4" />
-                </svg>
+                  onChange={setSelectedVenueId}
+                  options={[
+                    {
+                      value: 'ALL',
+                      label: `Semua Bioskop (${venuesInSelectedCity.length})`,
+                    },
+                    ...venuesInSelectedCity.map((venue) => ({
+                      value: venue.id,
+                      label: venue.name,
+                      searchText: `${venue.name} ${venue.city}`,
+                    })),
+                  ]}
+                  placeholder="Pilih bioskop..."
+                  searchPlaceholder="Cari bioskop..."
+                  emptyText="Bioskop tidak ditemukan"
+                  size="md"
+                  accent
+                />
               </div>
             </div>
           </div>

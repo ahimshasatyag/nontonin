@@ -21,16 +21,87 @@ export class TmdbError extends Error {
   }
 }
 
+const MISSING_CREDENTIALS_MESSAGE = import.meta.env.DEV
+  ? 'Kredensial TMDB belum ditemukan di .env.local.'
+  : 'Kredensial TMDB belum dikonfigurasi di Environment Variables Vercel (isi TMDB_READ_ACCESS_TOKEN atau VITE_TMDB_READ_ACCESS_TOKEN / TMDB_API_KEY, lalu redeploy).'
+
+async function fetchViaServerProxy<T>(
+  endpoint: string,
+  params: Record<string, string>,
+  signal?: AbortSignal,
+): Promise<T> {
+  const origin =
+    typeof window !== 'undefined' ? window.location.origin : 'http://localhost'
+  const proxyUrl = new URL('/api/tmdb', origin)
+  proxyUrl.searchParams.set('endpoint', endpoint)
+  for (const [k, v] of Object.entries(params)) {
+    proxyUrl.searchParams.set(k, v)
+  }
+
+  let response: Response
+  try {
+    response = await fetch(proxyUrl.toString(), {
+      headers: { Accept: 'application/json' },
+      signal,
+    })
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw err
+    }
+    throw new TmdbError(
+      'Tidak dapat terhubung ke server TMDB. Periksa koneksi internet kamu.',
+      'NETWORK_ERROR',
+    )
+  }
+
+  const contentType = response.headers.get('content-type') ?? ''
+  const isJson = contentType.includes('application/json')
+
+  if (!response.ok) {
+    let errorCode: string | undefined
+    let errorMessage: string | undefined
+    if (isJson) {
+      try {
+        const body = (await response.json()) as {
+          code?: string
+          message?: string
+        }
+        errorCode = body.code
+        errorMessage = body.message
+      } catch {
+        // Ignore malformed error body
+      }
+    }
+
+    if (
+      errorCode === 'MISSING_CREDENTIALS' ||
+      response.status === 404 ||
+      !isJson
+    ) {
+      throw new TmdbError(MISSING_CREDENTIALS_MESSAGE, 'MISSING_CREDENTIALS')
+    }
+
+    throw new TmdbError(
+      errorMessage || `Permintaan TMDB gagal dengan status ${response.status}.`,
+      'HTTP_ERROR',
+      response.status,
+    )
+  }
+
+  if (!isJson) {
+    throw new TmdbError(MISSING_CREDENTIALS_MESSAGE, 'MISSING_CREDENTIALS')
+  }
+
+  return (await response.json()) as TmdbMovieDetail & T
+}
+
 async function tmdbRequest<T>(
   endpoint: string,
   params: Record<string, string> = {},
   signal?: AbortSignal,
 ): Promise<T> {
   if (!hasTmdbCredentials()) {
-    throw new TmdbError(
-      'Kredensial TMDB belum ditemukan di .env.local.',
-      'MISSING_CREDENTIALS',
-    )
+    return fetchViaServerProxy<T>(endpoint, params, signal)
   }
 
   const makeUrl = (withApiKey: boolean) => {

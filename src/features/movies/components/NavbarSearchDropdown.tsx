@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { EASE_EXIT, EASE_OUT_EXPO } from '@/components/motion/Reveal'
+import { SearchableDropdown } from '@/components/SearchableDropdown'
+import { BTN_DARK } from '@/components/ui/buttonStyles'
 import { buildShowtimesForMovie } from '@/features/booking/data/localSeed'
 import { getTmdbImageUrl } from '@/lib/tmdb'
 import type { StudioFilter } from '@/features/movies/store/useCatalogStore'
@@ -175,12 +177,12 @@ export function NavbarSearchDropdown({
           transition={{ duration: reduced ? 0.08 : 0.18, ease: EASE_OUT_EXPO }}
           className="on-dark absolute inset-x-4 top-full z-50 mt-1.5 border border-[#4a3c22] bg-[#12100c] text-[#f4efe4] shadow-[0_18px_40px_rgba(0,0,0,0.52)] md:inset-x-auto md:right-10 md:w-[460px]"
         >
-          {/* Single-Row Clean Filter Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#2d2518] bg-[#181510] px-3.5 py-2.5">
+          {/* Responsive Filter Toolbar (stacked cleanly on mobile, single row on sm+) */}
+          <div className="flex flex-col gap-2 border-b border-[#2d2518] bg-[#181510] px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2.5">
             <div
               role="group"
               aria-label="Filter status film"
-              className="inline-flex border border-[#332b1c] bg-[#12100c]"
+              className="grid w-full grid-cols-3 border border-[#332b1c] bg-[#12100c] sm:inline-flex sm:w-auto"
             >
               {STATUS_TABS.map((tab) => {
                 const active = statusFilter === tab.value
@@ -195,7 +197,7 @@ export function NavbarSearchDropdown({
                         setStudioFilter('ALL')
                       }
                     }}
-                    className={`min-h-8 px-3 text-[11px] font-bold uppercase tracking-[0.06em] transition-colors ${
+                    className={`min-h-9 px-3 text-[11px] font-bold uppercase tracking-[0.06em] transition-colors sm:min-h-8 ${
                       active
                         ? 'bg-[#ffc24a] text-[#0b0b0b]'
                         : 'text-[#c2b8a3] hover:text-[#f4efe4]'
@@ -207,41 +209,38 @@ export function NavbarSearchDropdown({
               })}
             </div>
 
-            <div className="relative min-w-[144px] flex-1 sm:flex-initial">
+            <div className="relative w-full sm:w-[164px]">
               <label htmlFor="navbar-filter-studio" className="sr-only">
                 Filter kelas studio
               </label>
-              <select
+              <SearchableDropdown
                 id="navbar-filter-studio"
+                ariaLabel="Filter kelas studio"
                 value={studioFilter}
                 disabled={statusFilter === 'UPCOMING'}
-                onChange={(e) => {
-                  const next = e.target.value as StudioFilter
+                onChange={(value) => {
+                  const next = value as StudioFilter
                   setStudioFilter(next)
                   if (next !== 'ALL' && statusFilter === 'ALL') {
                     setStatusFilter('NOW_PLAYING')
                   }
                 }}
-                className="min-h-8 w-full appearance-none border border-[#332b1c] bg-[#12100c] py-1 pl-3 pr-8 text-[11px] font-bold uppercase tracking-[0.05em] text-[#f4efe4] transition-colors hover:border-[#c88a1e] focus:border-[#ffc24a] focus:outline-none disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                <option value="ALL">Semua Studio</option>
-                <option value="IMAX">IMAX</option>
-                <option value="DOLBY">Dolby Atmos</option>
-                <option value="PREMIERE">Premiere</option>
-                <option value="REGULAR">Regular</option>
-              </select>
-              <svg
-                aria-hidden="true"
-                width="12"
-                height="12"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="#c2b8a3"
-                strokeWidth="2"
-                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
-              >
-                <path d="M4 6l4 4 4-4" />
-              </svg>
+                options={[
+                  { value: 'ALL', label: 'Semua Studio' },
+                  { value: 'IMAX', label: 'IMAX' },
+                  { value: 'DOLBY', label: 'Dolby Atmos' },
+                  { value: 'PREMIERE', label: 'Premiere' },
+                  { value: 'REGULAR', label: 'Regular' },
+                ]}
+                placeholder="Semua Studio"
+                searchPlaceholder="Cari studio..."
+                emptyText="Studio tidak ditemukan"
+                size="sm"
+                surface="ground"
+                uppercase
+                usePortal={false}
+                align="right"
+              />
             </div>
           </div>
 
@@ -354,9 +353,9 @@ export function NavbarSearchDropdown({
                               onOpenMovieDetail(entry.movie)
                               onClose()
                             }}
-                            className="min-h-8 border border-[#3b311f] bg-[#12100c] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.05em] text-[#f4efe4] transition-colors hover:border-[#ffc24a] hover:text-[#ffd55a]"
+                            className={`${BTN_DARK} inline-flex min-h-8 items-center justify-center border-[#3b311f] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.05em]`}
                           >
-                            Detail
+                            <span className="relative z-[1]">Detail</span>
                           </button>
                         )}
                       </div>
@@ -379,7 +378,7 @@ export function NavbarSearchDropdown({
                 <button
                   type="button"
                   onClick={handleReset}
-                  className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#ffc24a] hover:text-[#ffd55a]"
+                  className="link-underline-smooth py-0.5 text-[11px] font-bold uppercase tracking-[0.06em] text-[#ffc24a] hover:text-[#ffd55a]"
                 >
                   Reset
                 </button>
@@ -402,7 +401,7 @@ export function NavbarSearchDropdown({
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-7 px-1.5 text-[10px] font-bold uppercase tracking-[0.06em] text-[#c2b8a3] hover:text-[#f4efe4]"
+                className="link-underline-smooth min-h-7 px-1.5 text-[10px] font-bold uppercase tracking-[0.06em] text-[#c2b8a3] hover:text-[#f4efe4]"
               >
                 Tutup
               </button>

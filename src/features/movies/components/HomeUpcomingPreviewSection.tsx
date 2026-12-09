@@ -1,4 +1,5 @@
 import { Reveal, RevealItem } from '@/components/motion/Reveal'
+import { BTN_AMBER } from '@/components/ui/buttonStyles'
 import { getTmdbImageUrl } from '@/lib/tmdb'
 import { TMDB_GENRE_ID_MAP, type TmdbMovieSummary } from '@/types/tmdb'
 
@@ -51,9 +52,11 @@ export function HomeUpcomingPreviewSection({
         <button
           type="button"
           onClick={onGoUpcoming}
-          className="inline-flex min-h-11 shrink-0 items-center bg-[#ffc24a] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.08em] text-[#0b0b0b] transition-colors hover:bg-[#ffd55a]"
+          className={`${BTN_AMBER} inline-flex min-h-11 shrink-0 items-center px-5 py-2.5 text-xs font-bold uppercase tracking-[0.08em]`}
         >
-          Semua Segera Hadir{movies.length > 0 ? ` (${movies.length})` : ''}
+          <span className="relative z-[1]">
+            Semua Segera Hadir{movies.length > 0 ? ` (${movies.length})` : ''}
+          </span>
         </button>
       </Reveal>
 
@@ -118,7 +121,7 @@ export function HomeUpcomingPreviewSection({
                         <button
                           type="button"
                           onClick={() => onInspectMovie(movie)}
-                          className="text-left hover:text-[#ffc24a]"
+                          className="link-underline-inline text-left hover:text-[#ffc24a]"
                         >
                           {movie.title}
                         </button>
@@ -133,7 +136,7 @@ export function HomeUpcomingPreviewSection({
                     <button
                       type="button"
                       onClick={() => onInspectMovie(movie)}
-                      className="mt-3 self-start text-xs font-bold uppercase tracking-[0.07em] text-[#ffd55a] hover:underline"
+                      className="link-underline-smooth mt-3 self-start py-0.5 text-xs font-bold uppercase tracking-[0.07em] text-[#ffd55a] hover:text-[#ffc24a]"
                     >
                       Lihat Detail
                     </button>

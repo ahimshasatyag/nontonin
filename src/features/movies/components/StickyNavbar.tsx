@@ -188,10 +188,10 @@ export function StickyNavbar({
                 type="button"
                 aria-current={isActive ? 'page' : undefined}
                 onClick={item.onClick}
-                className={`relative py-1.5 transition-colors duration-150 ${
+                className={`relative py-1.5 transition-colors duration-200 ${
                   isActive
                     ? 'text-[#ffd55a]'
-                    : 'text-[#e3dcd0] hover:text-[#f4efe4]'
+                    : 'link-underline-smooth text-[#e3dcd0] hover:text-[#ffd55a]'
                 }`}
               >
                 <span>{item.label}</span>
@@ -311,15 +311,65 @@ export function StickyNavbar({
 
           <button
             type="button"
+            aria-label={
+              mobileMenuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'
+            }
             aria-expanded={mobileMenuOpen}
             aria-controls="mobile-nav-drawer"
             onClick={() => {
               setSearchOpen(false)
               setMobileMenuOpen((prev) => !prev)
             }}
-            className="inline-flex min-h-11 min-w-11 items-center justify-center border border-[#4a3c22] bg-[#12100c]/75 px-3 text-xs font-bold uppercase tracking-[0.08em] text-[#f4efe4] transition-colors"
+            className={`inline-flex min-h-11 min-w-11 items-center justify-center border transition-colors ${
+              mobileMenuOpen
+                ? 'border-[#ffc24a] bg-[#12100c] text-[#ffd55a]'
+                : 'border-[#4a3c22] bg-[#12100c]/75 text-[#f4efe4] hover:border-[#ffc24a]'
+            }`}
           >
-            {mobileMenuOpen ? 'Tutup' : 'Menu'}
+            <span
+              aria-hidden="true"
+              className="relative block h-4 w-[18px]"
+            >
+              <motion.span
+                initial={false}
+                animate={
+                  mobileMenuOpen
+                    ? { y: 7, rotate: 45 }
+                    : { y: 0, rotate: 0 }
+                }
+                transition={{
+                  duration: reduced ? 0.01 : 0.24,
+                  ease: EASE_OUT_EXPO,
+                }}
+                className="absolute left-0 top-0 block h-[2px] w-full origin-center bg-current will-change-transform"
+              />
+              <motion.span
+                initial={false}
+                animate={
+                  mobileMenuOpen
+                    ? { opacity: 0, scaleX: 0 }
+                    : { opacity: 1, scaleX: 1 }
+                }
+                transition={{
+                  duration: reduced ? 0.01 : 0.18,
+                  ease: EASE_OUT_EXPO,
+                }}
+                className="absolute left-0 top-[7px] block h-[2px] w-full origin-center bg-current will-change-transform"
+              />
+              <motion.span
+                initial={false}
+                animate={
+                  mobileMenuOpen
+                    ? { y: -7, rotate: -45 }
+                    : { y: 0, rotate: 0 }
+                }
+                transition={{
+                  duration: reduced ? 0.01 : 0.24,
+                  ease: EASE_OUT_EXPO,
+                }}
+                className="absolute left-0 top-[14px] block h-[2px] w-full origin-center bg-current will-change-transform"
+              />
+            </span>
           </button>
         </div>
       </div>
@@ -426,9 +476,9 @@ export function StickyNavbar({
                   setMobileMenuOpen(false)
                   onGoHome('sedang-tayang')
                 }}
-                className="flex min-h-11 items-center justify-between border-b border-[#2b2416] py-2 text-left text-[#f4efe4]"
+                className="group flex min-h-11 items-center justify-between border-b border-[#2b2416] py-2 text-left text-[#f4efe4] transition-colors hover:text-[#ffd55a]"
               >
-                <span>Sedang Tayang</span>
+                <span className="link-underline-smooth">Sedang Tayang</span>
               </button>
               <button
                 type="button"
@@ -436,9 +486,9 @@ export function StickyNavbar({
                   setMobileMenuOpen(false)
                   onGoUpcoming()
                 }}
-                className="flex min-h-11 items-center justify-between border-b border-[#2b2416] py-2 text-left text-[#f4efe4]"
+                className="group flex min-h-11 items-center justify-between border-b border-[#2b2416] py-2 text-left text-[#f4efe4] transition-colors hover:text-[#ffd55a]"
               >
-                <span>Segera Hadir</span>
+                <span className="link-underline-smooth">Segera Hadir</span>
               </button>
               <button
                 type="button"
@@ -446,9 +496,11 @@ export function StickyNavbar({
                   setMobileMenuOpen(false)
                   onGoStudios()
                 }}
-                className="flex min-h-11 items-center justify-between border-b border-[#2b2416] py-2 text-left text-[#f4efe4]"
+                className="group flex min-h-11 items-center justify-between border-b border-[#2b2416] py-2 text-left text-[#f4efe4] transition-colors hover:text-[#ffd55a]"
               >
-                <span>Studio (Lokasi Bioskop)</span>
+                <span className="link-underline-smooth">
+                  Studio (Lokasi Bioskop)
+                </span>
               </button>
               <button
                 type="button"

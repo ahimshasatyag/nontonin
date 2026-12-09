@@ -20,6 +20,11 @@ import {
   calculateSeatComfort,
   findBestAvailableSeat,
 } from '@/features/cinema-3d/utils/seatComfort'
+import {
+  BTN_AMBER,
+  BTN_TOGGLE_ACTIVE,
+  BTN_TOGGLE_IDLE,
+} from '@/components/ui/buttonStyles'
 import { useBookingStore } from '@/features/booking/store/useBookingStore'
 import { useCinemaStore } from '@/features/cinema-3d/store/useCinemaStore'
 import type { SeatItem, StudioConfig } from '@/types/cinema'
@@ -655,30 +660,28 @@ export function CinemaPovDemo({
                   ? `${movieTitle}${showtimeLabel ? ` · ${showtimeLabel}` : ''}`
                   : `${activeStudio.name} (${activeStudio.studioType})`}
               </div>
-              <div className="pointer-events-auto flex items-center gap-1.5">
+              <div className="pointer-events-auto flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     if (povSeat) focusSeatPov(povSeat)
                   }}
-                  className={`min-h-9 border px-3 text-[11px] font-bold uppercase tracking-[0.06em] ${
-                    cameraMode === 'POV'
-                      ? 'border-[#ffc24a] bg-[#ffc24a] text-[#0b0b0b]'
-                      : 'border-[#3b311f] bg-[#0b0b0b]/90 text-[#f4efe4]'
-                  }`}
+                  className={`${
+                    cameraMode === 'POV' ? BTN_TOGGLE_ACTIVE : BTN_TOGGLE_IDLE
+                  } inline-flex min-h-9 items-center justify-center px-3 text-[11px] font-bold uppercase tracking-[0.06em]`}
                 >
-                  POV Kursi
+                  <span className="relative z-[1]">POV Kursi</span>
                 </button>
                 <button
                   type="button"
                   onClick={resetOverview}
-                  className={`min-h-9 border px-3 text-[11px] font-bold uppercase tracking-[0.06em] ${
+                  className={`${
                     cameraMode === 'OVERVIEW'
-                      ? 'border-[#ffc24a] bg-[#ffc24a] text-[#0b0b0b]'
-                      : 'border-[#3b311f] bg-[#0b0b0b]/90 text-[#f4efe4]'
-                  }`}
+                      ? BTN_TOGGLE_ACTIVE
+                      : BTN_TOGGLE_IDLE
+                  } inline-flex min-h-9 items-center justify-center px-3 text-[11px] font-bold uppercase tracking-[0.06em]`}
                 >
-                  Tampak Studio
+                  <span className="relative z-[1]">Tampak Studio</span>
                 </button>
               </div>
             </div>
@@ -708,9 +711,9 @@ export function CinemaPovDemo({
             <button
               type="button"
               onClick={handlePickBestSeat}
-              className="inline-flex min-h-11 items-center bg-[#ffc24a] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.08em] text-[#0b0b0b] transition-colors hover:bg-[#ffd55a]"
+              className={`${BTN_AMBER} inline-flex min-h-11 items-center px-5 py-2.5 text-xs font-bold uppercase tracking-[0.08em]`}
             >
-              Pilihkan Kursi Terbaik
+              <span className="relative z-[1]">Pilihkan Kursi Terbaik</span>
             </button>
             <span className="text-xs text-[#c2b8a3]">
               Klik kursi di layar 3D atau denah 2D untuk menggeser pandangan mata.

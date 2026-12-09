@@ -4,6 +4,7 @@ import { getTmdbImageUrl } from '@/lib/tmdb'
 import type { StudioFilter } from '@/features/movies/store/useCatalogStore'
 import { useNavigationStore } from '@/stores/useNavigationStore'
 import type { ShowtimeItem } from '@/types/cinema'
+import { BTN_AMBER, BTN_DARK } from '@/components/ui/buttonStyles'
 import { TMDB_GENRE_ID_MAP, type TmdbMovieSummary } from '@/types/tmdb'
 
 export interface ShowcaseMovieEntry {
@@ -569,43 +570,47 @@ export function CinematicShowcaseHero({
                     onClick={() =>
                       onPickShowtime(activeEntry.movie, activeShowtime)
                     }
-                    className="inline-flex min-h-11 items-center gap-2.5 bg-[#ffc24a] px-6 py-2.5 text-xs font-bold uppercase tracking-[0.08em] text-[#0b0b0b] transition-colors duration-150 hover:bg-[#ffd55a]"
+                    className={`${BTN_AMBER} inline-flex min-h-11 items-center justify-center px-6 py-2.5 text-xs font-bold uppercase tracking-[0.08em]`}
                   >
-                    <svg
-                      aria-hidden="true"
-                      width="15"
-                      height="15"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.2"
-                    >
-                      <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" />
-                      <path d="M13 5v2" />
-                      <path d="M13 17v2" />
-                      <path d="M13 11v2" />
-                    </svg>
-                    <span>Pesan Kursi</span>
+                    <span className="relative z-[1] inline-flex items-center gap-2.5">
+                      <svg
+                        aria-hidden="true"
+                        width="15"
+                        height="15"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                      >
+                        <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" />
+                        <path d="M13 5v2" />
+                        <path d="M13 17v2" />
+                        <path d="M13 11v2" />
+                      </svg>
+                      <span>Pesan Kursi</span>
+                    </span>
                   </button>
                 )}
 
                 <button
                   type="button"
                   onClick={() => handleTriggerMovieDetail(activeEntry.movie)}
-                  className="inline-flex min-h-11 items-center gap-2 border border-[#f4efe4]/35 bg-[#12100c]/60 px-5 py-2.5 text-xs font-bold uppercase tracking-[0.08em] text-[#f4efe4] transition-colors duration-150 hover:border-[#ffc24a] hover:text-[#ffd55a]"
+                  className={`${BTN_DARK} inline-flex min-h-11 items-center justify-center border-[#f4efe4]/35 bg-[#12100c]/65 px-5 py-2.5 text-xs font-bold uppercase tracking-[0.08em]`}
                 >
-                  <span>Detail Film</span>
-                  <svg
-                    aria-hidden="true"
-                    width="13"
-                    height="13"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                  >
-                    <polygon points="5 3 13 8 5 13 5 3" />
-                  </svg>
+                  <span className="relative z-[1] inline-flex items-center gap-2">
+                    <span>Detail Film</span>
+                    <svg
+                      aria-hidden="true"
+                      width="13"
+                      height="13"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                    >
+                      <polygon points="5 3 13 8 5 13 5 3" />
+                    </svg>
+                  </span>
                 </button>
               </div>
             </motion.div>

@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Reveal } from '@/components/motion/Reveal'
+import { SearchableDropdown } from '@/components/SearchableDropdown'
+import { BTN_DARK, BTN_DARK_FILL } from '@/components/ui/buttonStyles'
 import {
   buildShowtimesForMovie,
   CINEMA_VENUES,
@@ -16,23 +18,6 @@ interface HomeVenueScheduleSectionProps {
   onOpenMovieDetail: (movie: TmdbMovieSummary) => void
   onPickShowtime: (movie: TmdbMovieSummary, showtime: ShowtimeItem) => void
   onGoStudios: () => void
-}
-
-function SelectChevron() {
-  return (
-    <svg
-      aria-hidden="true"
-      width="14"
-      height="14"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="#ffc24a"
-      strokeWidth="2"
-      className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2"
-    >
-      <path d="M4 6l4 4 4-4" />
-    </svg>
-  )
 }
 
 export function HomeVenueScheduleSection({
@@ -113,9 +98,11 @@ export function HomeVenueScheduleSection({
         <button
           type="button"
           onClick={onGoStudios}
-          className="inline-flex min-h-11 shrink-0 items-center border border-[#4a3c22] bg-[#1b1812] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.08em] text-[#f4efe4] transition-colors hover:border-[#ffc24a] hover:text-[#ffd55a]"
+          className={`${BTN_DARK} inline-flex min-h-11 shrink-0 items-center bg-[#1b1812] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.08em]`}
         >
-          Semua Lokasi Bioskop ({CINEMA_VENUES.length})
+          <span className="relative z-[1]">
+            Semua Lokasi Bioskop ({CINEMA_VENUES.length})
+          </span>
         </button>
       </Reveal>
 
@@ -129,25 +116,27 @@ export function HomeVenueScheduleSection({
             >
               Pilih Kota
             </label>
-            <div className="relative mt-1.5">
-              <select
+            <div className="mt-1.5">
+              <SearchableDropdown
                 id="home-city-select"
+                ariaLabel="Pilih kota"
                 value={selectedCity}
-                onChange={(e) => handleCityChange(e.target.value)}
-                className="min-h-12 w-full appearance-none border border-[#4a3c22] bg-[#1b1812] py-2.5 pl-4 pr-10 text-sm font-bold text-[#f4efe4] transition-colors hover:border-[#ffc24a] focus:border-[#ffc24a] focus:outline-none"
-              >
-                {cities.map((city) => {
+                onChange={handleCityChange}
+                options={cities.map((city) => {
                   const count = CINEMA_VENUES.filter(
                     (v) => v.city === city,
                   ).length
-                  return (
-                    <option key={city} value={city}>
-                      {city} ({count} bioskop)
-                    </option>
-                  )
+                  return {
+                    value: city,
+                    label: `${city} (${count} bioskop)`,
+                    searchText: city,
+                  }
                 })}
-              </select>
-              <SelectChevron />
+                placeholder="Pilih kota..."
+                searchPlaceholder="Cari kota..."
+                emptyText="Kota tidak ditemukan"
+                size="lg"
+              />
             </div>
           </div>
 
@@ -158,24 +147,23 @@ export function HomeVenueScheduleSection({
             >
               Pilih Bioskop
             </label>
-            <div className="relative mt-1.5">
-              <select
+            <div className="mt-1.5">
+              <SearchableDropdown
                 id="home-venue-select"
+                ariaLabel="Pilih bioskop"
                 value={activeVenue.id}
-                onChange={(e) => setActiveVenueId(e.target.value)}
-                className="min-h-12 w-full appearance-none border border-[#ffc24a] bg-[#1b1812] py-2.5 pl-4 pr-10 text-sm font-bold text-[#ffd55a] transition-colors hover:bg-[#221d14] focus:border-[#ffd55a] focus:outline-none"
-              >
-                {venuesInCity.map((venue) => (
-                  <option
-                    key={venue.id}
-                    value={venue.id}
-                    className="bg-[#1b1812] text-[#f4efe4]"
-                  >
-                    {venue.name}
-                  </option>
-                ))}
-              </select>
-              <SelectChevron />
+                onChange={setActiveVenueId}
+                options={venuesInCity.map((venue) => ({
+                  value: venue.id,
+                  label: venue.name,
+                  searchText: `${venue.name} ${venue.city}`,
+                }))}
+                placeholder="Pilih bioskop..."
+                searchPlaceholder="Cari bioskop..."
+                emptyText="Bioskop tidak ditemukan"
+                size="lg"
+                accent
+              />
             </div>
           </div>
 
@@ -242,9 +230,9 @@ export function HomeVenueScheduleSection({
             <button
               type="button"
               onClick={onGoStudios}
-              className="inline-flex min-h-11 w-full items-center justify-center border border-[#4a3c22] bg-[#12100c] px-4 py-2.5 text-xs font-bold uppercase tracking-[0.08em] text-[#f4efe4] transition-colors hover:border-[#ffc24a] hover:bg-[#ffc24a] hover:text-[#0b0b0b]"
+              className={`${BTN_DARK_FILL} inline-flex min-h-11 w-full items-center justify-center px-4 py-2.5 text-xs font-bold uppercase tracking-[0.08em]`}
             >
-              Lihat Spesifikasi Lengkap
+              <span className="relative z-[1]">Lihat Spesifikasi Lengkap</span>
             </button>
           </aside>
         </Reveal>
@@ -317,7 +305,7 @@ export function HomeVenueScheduleSection({
                             <button
                               type="button"
                               onClick={() => onOpenMovieDetail(movie)}
-                              className="text-left hover:text-[#ffc24a]"
+                              className="link-underline-inline text-left hover:text-[#ffc24a]"
                             >
                               {movie.title}
                             </button>

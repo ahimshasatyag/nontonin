@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Reveal } from '@/components/motion/Reveal'
+import { BTN_AMBER, BTN_DARK } from '@/components/ui/buttonStyles'
 import {
   buildShowtimesForMovie,
   formatRupiah,
@@ -97,9 +98,9 @@ export function SeatSelectionPage({
             <button
               type="button"
               onClick={onBackToDetail}
-              className="inline-flex min-h-10 shrink-0 items-center border border-[#4a3c22] bg-[#12100c] px-3.5 py-2 text-xs font-bold uppercase tracking-[0.06em] text-[#f4efe4] hover:border-[#ffc24a] hover:text-[#ffd55a]"
+              className={`${BTN_DARK} inline-flex min-h-10 shrink-0 items-center px-3.5 py-2 text-xs font-bold uppercase tracking-[0.06em]`}
             >
-              Kembali
+              <span className="relative z-[1]">Kembali</span>
             </button>
 
             {posterThumb && (
@@ -142,11 +143,10 @@ export function SeatSelectionPage({
                     key={slot.id}
                     type="button"
                     onClick={() => onChangeShowtime(movie, slot)}
-                    className={`tabular min-h-9 border px-2.5 py-1 text-xs font-bold transition-colors ${
-                      isCurrent
+                    className={`tabular min-h-9 border px-2.5 py-1 text-xs font-bold transition-colors ${isCurrent
                         ? 'border-[#ffc24a] bg-[#ffc24a] text-[#0b0b0b]'
                         : 'border-[#3b311f] bg-[#12100c] text-[#f4efe4] hover:border-[#ffc24a]'
-                    }`}
+                      }`}
                   >
                     {slot.timeLabel} · {slot.studioType}
                   </button>
@@ -200,8 +200,7 @@ export function SeatSelectionPage({
             {lockSecondsLeft > 0 && (
               <p className="tabular text-xs font-semibold text-[#ffd55a]">
                 Kursi dikunci sementara selama{' '}
-                {formatCountdown(lockSecondsLeft)}. Penguncian atomik penuh
-                aktif setelah Supabase RPC lock_seats dihubungkan.
+                {formatCountdown(lockSecondsLeft)}.
               </p>
             )}
           </div>
@@ -214,20 +213,22 @@ export function SeatSelectionPage({
                   clearSelection()
                   setLockSecondsLeft(0)
                 }}
-                className="min-h-11 border border-[#4a3c22] bg-[#12100c] px-4 py-2 text-xs font-bold uppercase tracking-[0.07em] text-[#f4efe4] hover:border-[#ffc24a]"
+                className={`${BTN_DARK} inline-flex min-h-11 items-center justify-center px-4 py-2 text-xs font-bold uppercase tracking-[0.07em]`}
               >
-                Kosongkan
+                <span className="relative z-[1]">Kosongkan</span>
               </button>
             )}
             <button
               type="button"
-              disabled={selectedSeats.length === 0}
+              disabled={selectedSeats.length === 0 || lockSecondsLeft > 0}
               onClick={() => setLockSecondsLeft(600)}
-              className="min-h-11 bg-[#ffc24a] px-6 py-2.5 text-xs font-bold uppercase tracking-[0.07em] text-[#0b0b0b] transition-colors hover:bg-[#ffd55a] disabled:bg-[#332b1c] disabled:text-[#8c8270]"
+              className={`${BTN_AMBER} tabular inline-flex min-h-11 items-center justify-center px-6 py-2.5 text-xs font-bold uppercase tracking-[0.07em]`}
             >
-              {lockSecondsLeft > 0
-                ? `Terkunci ${formatCountdown(lockSecondsLeft)}`
-                : 'Kunci Kursi 10 Menit'}
+              <span className="relative z-[1]">
+                {lockSecondsLeft > 0
+                  ? `Terkunci ${formatCountdown(lockSecondsLeft)}`
+                  : 'Kunci Kursi 10 Menit'}
+              </span>
             </button>
           </div>
         </Reveal>

@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ApertureReveal, Reveal, RevealItem } from '@/components/motion/Reveal'
+import { SearchableDropdown } from '@/components/SearchableDropdown'
+import {
+  BTN_ACTIVE_GOLD,
+  BTN_AMBER,
+  BTN_DARK,
+  BTN_DARK_FILL,
+} from '@/components/ui/buttonStyles'
 import { getTmdbImageUrl } from '@/lib/tmdb'
 import { TMDB_GENRE_ID_MAP, type TmdbMovieSummary } from '@/types/tmdb'
 
@@ -85,8 +92,13 @@ export function UpcomingPage({
       }
     }
     return Array.from(counts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 6)
+      .sort((a, b) => {
+        if (b[1] !== a[1]) return b[1] - a[1]
+        return TMDB_GENRE_ID_MAP[a[0]].localeCompare(
+          TMDB_GENRE_ID_MAP[b[0]],
+          'id-ID',
+        )
+      })
       .map(([id, count]) => ({
         id,
         name: TMDB_GENRE_ID_MAP[id],
@@ -141,92 +153,67 @@ export function UpcomingPage({
               lokal di peramban ini.
             </p>
           </div>
-
-          <div className="w-full max-w-sm">
-            <label
-              htmlFor="upcoming-search-input"
-              className="block text-[11px] font-bold uppercase tracking-[0.08em] text-[#c2b8a3]"
-            >
-              Cari Judul Mendatang
-            </label>
-            <div className="mt-1.5 flex items-center border border-[#3b311f] bg-[#1b1812] focus-within:border-[#ffc24a]">
-              <input
-                id="upcoming-search-input"
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Ketik judul film..."
-                className="min-h-11 w-full bg-transparent px-3.5 text-sm text-[#f4efe4] placeholder:text-[#968d7a] focus:outline-none"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="px-3 text-xs font-bold uppercase text-[#ffc24a] hover:text-[#ffd55a]"
-                >
-                  Hapus
-                </button>
-              )}
-            </div>
-          </div>
         </Reveal>
 
-        {/* Genre & Saved Filter Bar */}
+        {/* Genre Dropdown & Saved Filter Bar */}
         {!isLoading && !errorMessage && sortedMovies.length > 0 && (
           <Reveal
             delay={0.06}
             y={20}
-            className="mt-6 flex flex-wrap items-center justify-between gap-3"
+            className="mt-6 flex flex-wrap items-end justify-between gap-3"
           >
-            <div
-              role="group"
-              aria-label="Filter genre film mendatang"
-              className="flex flex-wrap gap-1.5"
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedGenreId('ALL')
-                  setOnlySaved(false)
-                }}
-                className={`min-h-10 border px-4 py-2 text-xs font-bold uppercase tracking-[0.07em] transition-colors ${
-                  selectedGenreId === 'ALL' && !onlySaved
-                    ? 'border-[#ffc24a] bg-[#ffc24a] text-[#0b0b0b]'
-                    : 'border-[#332b1c] bg-[#1b1812] text-[#f4efe4] hover:border-[#c88a1e]'
-                }`}
+            <div className="w-full sm:w-64">
+              <label
+                htmlFor="upcoming-genre-select"
+                className="block text-[10px] font-bold uppercase tracking-[0.08em] text-[#e5a32b]"
               >
-                Semua ({sortedMovies.length})
-              </button>
-              {availableGenres.map((genre) => (
-                <button
-                  key={genre.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedGenreId(genre.id)
+                Filter Genre
+              </label>
+              <div className="mt-1">
+                <SearchableDropdown
+                  id="upcoming-genre-select"
+                  ariaLabel="Filter genre film mendatang"
+                  value={
+                    selectedGenreId === 'ALL' ? 'ALL' : String(selectedGenreId)
+                  }
+                  onChange={(value) => {
+                    setSelectedGenreId(value === 'ALL' ? 'ALL' : Number(value))
                     setOnlySaved(false)
                   }}
-                  className={`min-h-10 border px-4 py-2 text-xs font-bold uppercase tracking-[0.07em] transition-colors ${
-                    selectedGenreId === genre.id && !onlySaved
-                      ? 'border-[#ffc24a] bg-[#ffc24a] text-[#0b0b0b]'
-                      : 'border-[#332b1c] bg-[#1b1812] text-[#f4efe4] hover:border-[#c88a1e]'
-                  }`}
-                >
-                  {genre.name} ({genre.count})
-                </button>
-              ))}
+                  options={[
+                    {
+                      value: 'ALL',
+                      label: `Semua Genre (${sortedMovies.length})`,
+                    },
+                    ...availableGenres.map((genre) => ({
+                      value: String(genre.id),
+                      label: `${genre.name} (${genre.count})`,
+                      searchText: genre.name,
+                    })),
+                  ]}
+                  placeholder="Pilih genre..."
+                  searchPlaceholder="Cari genre..."
+                  emptyText="Genre tidak ditemukan"
+                  size="md"
+                  uppercase
+                  accent={selectedGenreId !== 'ALL' && !onlySaved}
+                />
+              </div>
             </div>
 
             <button
               type="button"
               onClick={() => setOnlySaved((prev) => !prev)}
               aria-pressed={onlySaved}
-              className={`tabular min-h-10 border px-4 py-2 text-xs font-bold uppercase tracking-[0.07em] transition-colors ${
+              className={`${
                 onlySaved
-                  ? 'border-[#ffc24a] bg-[#ffc24a] text-[#0b0b0b]'
-                  : 'border-[#4a3c22] bg-[#1b1812] text-[#ffd55a] hover:border-[#ffc24a]'
-              }`}
+                  ? BTN_AMBER
+                  : `${BTN_DARK} bg-[#1b1812] text-[#ffd55a]`
+              } tabular inline-flex min-h-11 items-center px-4 py-2 text-xs font-bold uppercase tracking-[0.07em]`}
             >
-              Pengingat Tersimpan ({savedIds.length})
+              <span className="relative z-[1]">
+                Pengingat Tersimpan ({savedIds.length})
+              </span>
             </button>
           </Reveal>
         )}
@@ -285,7 +272,7 @@ export function UpcomingPage({
             <p className="mt-2 max-w-[58ch] text-sm text-[#c2b8a3]">
               {onlySaved
                 ? 'Klik tombol Ingatkan pada film yang kamu tunggu untuk menyimpannya di daftar pantauan lokal peramban ini.'
-                : 'Coba ubah kata kunci pencarian atau pilih filter Semua untuk melihat seluruh jadwal rilis TMDB.'}
+                : 'Coba ubah kata kunci pencarian atau pilih filter Semua Genre untuk melihat seluruh jadwal rilis TMDB.'}
             </p>
             <div className="mt-5 flex flex-wrap gap-3">
               <button
@@ -344,7 +331,7 @@ export function UpcomingPage({
                     <button
                       type="button"
                       onClick={() => onOpenMovieDetail(spotlightMovie)}
-                      className="text-left hover:text-[#ffc24a]"
+                      className="link-underline-inline text-left hover:text-[#ffc24a]"
                     >
                       {spotlightMovie.title}
                     </button>
@@ -378,23 +365,25 @@ export function UpcomingPage({
                   <button
                     type="button"
                     onClick={() => onOpenMovieDetail(spotlightMovie)}
-                    className="inline-flex min-h-11 items-center bg-[#ffc24a] px-6 py-2.5 text-xs font-bold uppercase tracking-[0.08em] text-[#0b0b0b] transition-colors hover:bg-[#ffd55a]"
+                    className={`${BTN_AMBER} inline-flex min-h-11 items-center px-6 py-2.5 text-xs font-bold uppercase tracking-[0.08em]`}
                   >
-                    Lihat Detail Film
+                    <span className="relative z-[1]">Lihat Detail Film</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => toggleReminder(spotlightMovie.id)}
                     aria-pressed={savedIds.includes(spotlightMovie.id)}
-                    className={`inline-flex min-h-11 items-center border px-5 py-2.5 text-xs font-bold uppercase tracking-[0.08em] transition-colors ${
+                    className={`${
                       savedIds.includes(spotlightMovie.id)
-                        ? 'border-[#ffc24a] bg-[#2a2110] text-[#ffd55a]'
-                        : 'border-[#4a3c22] bg-[#12100c] text-[#f4efe4] hover:border-[#ffc24a]'
-                    }`}
+                        ? BTN_ACTIVE_GOLD
+                        : BTN_DARK
+                    } inline-flex min-h-11 items-center px-5 py-2.5 text-xs font-bold uppercase tracking-[0.08em]`}
                   >
-                    {savedIds.includes(spotlightMovie.id)
-                      ? 'Tersimpan di Pengingat'
-                      : 'Simpan Pengingat'}
+                    <span className="relative z-[1]">
+                      {savedIds.includes(spotlightMovie.id)
+                        ? 'Tersimpan di Pengingat'
+                        : 'Simpan Pengingat'}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -449,7 +438,7 @@ export function UpcomingPage({
                         <button
                           type="button"
                           onClick={() => onOpenMovieDetail(movie)}
-                          className="text-left transition-colors hover:text-[#ffc24a]"
+                          className="link-underline-inline text-left hover:text-[#ffc24a]"
                         >
                           {movie.title}
                         </button>
@@ -466,21 +455,23 @@ export function UpcomingPage({
                       <button
                         type="button"
                         onClick={() => onOpenMovieDetail(movie)}
-                        className="min-h-9 flex-1 border border-[#453821] bg-[#12100c] px-2.5 py-1 text-xs font-bold uppercase tracking-[0.06em] text-[#f4efe4] transition-colors hover:border-[#ffc24a] hover:bg-[#ffc24a] hover:text-[#0b0b0b]"
+                        className={`${BTN_DARK_FILL} inline-flex min-h-9 flex-1 items-center justify-center px-2.5 py-1 text-xs font-bold uppercase tracking-[0.06em]`}
                       >
-                        Detail
+                        <span className="relative z-[1]">Detail</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => toggleReminder(movie.id)}
                         aria-pressed={isSaved}
-                        className={`min-h-9 border px-2.5 py-1 text-xs font-bold uppercase tracking-[0.06em] transition-colors ${
+                        className={`${
                           isSaved
-                            ? 'border-[#ffc24a] bg-[#2a2110] text-[#ffd55a]'
-                            : 'border-[#332b1c] bg-[#12100c] text-[#c2b8a3] hover:border-[#c88a1e] hover:text-[#f4efe4]'
-                        }`}
+                            ? BTN_ACTIVE_GOLD
+                            : `${BTN_DARK} border-[#332b1c] text-[#c2b8a3]`
+                        } inline-flex min-h-9 items-center justify-center px-2.5 py-1 text-xs font-bold uppercase tracking-[0.06em]`}
                       >
-                        {isSaved ? 'Disimpan' : 'Ingatkan'}
+                        <span className="relative z-[1]">
+                          {isSaved ? 'Disimpan' : 'Ingatkan'}
+                        </span>
                       </button>
                     </div>
                   </article>

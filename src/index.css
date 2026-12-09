@@ -126,6 +126,59 @@ textarea {
 
 a {
   text-underline-offset: 0.24em;
+  text-decoration-color: transparent;
+  transition:
+    color 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    text-decoration-color 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+a:hover,
+a:focus-visible {
+  text-decoration-color: currentColor;
+}
+
+/* Smooth gliding underline for single-line nav/footer/action links */
+.link-underline-smooth {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  transition: color 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.link-underline-smooth::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -2px;
+  width: 100%;
+  height: 2px;
+  background-color: var(--sun-amber);
+  transform: scaleX(0);
+  transform-origin: right center;
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.link-underline-smooth:hover::after,
+.link-underline-smooth:focus-visible::after,
+.group:hover .link-underline-smooth::after,
+.group:focus-visible .link-underline-smooth::after {
+  transform: scaleX(1);
+  transform-origin: left center;
+}
+
+/* Smooth inline underline for single or multi-line clickable text links */
+.link-underline-inline {
+  background-image: linear-gradient(var(--sun-amber), var(--sun-amber));
+  background-position: 0% 100%;
+  background-repeat: no-repeat;
+  background-size: 0% 2px;
+  padding-bottom: 1px;
+  transition:
+    color 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    background-size 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.link-underline-inline:hover,
+.link-underline-inline:focus-visible {
+  background-size: 100% 2px;
 }
 
 button,
@@ -219,6 +272,55 @@ input[type="search"]::-webkit-search-results-decoration {
   );
 }
 
+/* First-load boot splash: bouncing Nontonin mark */
+@keyframes nontonin-bounce {
+  0%,
+  100% {
+    transform: translateY(0) scaleY(1) scaleX(1);
+    animation-timing-function: cubic-bezier(0.34, 1, 0.64, 1);
+  }
+  42% {
+    transform: translateY(-22px) scaleY(1.03) scaleX(0.98);
+    animation-timing-function: cubic-bezier(0.36, 0, 0.66, 0);
+  }
+  72% {
+    transform: translateY(0) scaleY(0.96) scaleX(1.03);
+    animation-timing-function: cubic-bezier(0.34, 1, 0.64, 1);
+  }
+  86% {
+    transform: translateY(-6px) scaleY(1.01) scaleX(0.99);
+    animation-timing-function: cubic-bezier(0.36, 0, 0.66, 0);
+  }
+}
+.nontonin-logo-bounce {
+  animation: nontonin-bounce 0.88s infinite;
+  transform-origin: center bottom;
+  will-change: transform;
+}
+@keyframes nontonin-shadow {
+  0%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0.34;
+  }
+  42% {
+    transform: scaleX(0.56);
+    opacity: 0.12;
+  }
+  72% {
+    transform: scaleX(1.08);
+    opacity: 0.38;
+  }
+  86% {
+    transform: scaleX(0.82);
+    opacity: 0.22;
+  }
+}
+.nontonin-logo-shadow {
+  animation: nontonin-shadow 0.88s infinite;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

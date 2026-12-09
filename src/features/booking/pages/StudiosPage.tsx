@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ApertureReveal, Reveal, RevealItem } from '@/components/motion/Reveal'
+import { SearchableDropdown } from '@/components/SearchableDropdown'
 import {
   buildShowtimesForMovie,
   CINEMA_VENUES,
@@ -91,42 +92,36 @@ export function StudiosPage({
               >
                 Pilih Kota
               </label>
-              <div className="relative mt-1">
-                <select
+              <div className="mt-1">
+                <SearchableDropdown
                   id="studio-city-select"
+                  ariaLabel="Pilih kota"
                   value={selectedCity}
-                  onChange={(e) => {
-                    setSelectedCity(e.target.value)
+                  onChange={(value) => {
+                    setSelectedCity(value)
                     setSelectedVenueId('ALL')
                   }}
-                  className="min-h-11 w-full appearance-none border border-[#4a3c22] bg-[#1b1812] py-2 pl-3.5 pr-9 text-xs font-bold text-[#f4efe4] transition-colors hover:border-[#ffc24a] focus:border-[#ffc24a] focus:outline-none"
-                >
-                  <option value="ALL">
-                    Semua Kota ({cities.length} daerah)
-                  </option>
-                  {cities.map((city) => {
-                    const count = CINEMA_VENUES.filter(
-                      (v) => v.city === city,
-                    ).length
-                    return (
-                      <option key={city} value={city}>
-                        {city} ({count} bioskop)
-                      </option>
-                    )
-                  })}
-                </select>
-                <svg
-                  aria-hidden="true"
-                  width="14"
-                  height="14"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="#ffc24a"
-                  strokeWidth="2"
-                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
-                >
-                  <path d="M4 6l4 4 4-4" />
-                </svg>
+                  options={[
+                    {
+                      value: 'ALL',
+                      label: `Semua Kota (${cities.length} daerah)`,
+                    },
+                    ...cities.map((city) => {
+                      const count = CINEMA_VENUES.filter(
+                        (v) => v.city === city,
+                      ).length
+                      return {
+                        value: city,
+                        label: `${city} (${count} bioskop)`,
+                        searchText: city,
+                      }
+                    }),
+                  ]}
+                  placeholder="Pilih kota..."
+                  searchPlaceholder="Cari kota..."
+                  emptyText="Kota tidak ditemukan"
+                  size="md"
+                />
               </div>
             </div>
 
@@ -137,38 +132,29 @@ export function StudiosPage({
               >
                 Pilih Bioskop
               </label>
-              <div className="relative mt-1">
-                <select
+              <div className="mt-1">
+                <SearchableDropdown
                   id="studio-venue-select"
+                  ariaLabel="Pilih bioskop"
                   value={selectedVenueId}
-                  onChange={(e) => setSelectedVenueId(e.target.value)}
-                  className="min-h-11 w-full appearance-none border border-[#4a3c22] bg-[#1b1812] py-2 pl-3.5 pr-9 text-xs font-bold text-[#ffd55a] transition-colors hover:border-[#ffc24a] focus:border-[#ffc24a] focus:outline-none"
-                >
-                  <option value="ALL" className="bg-[#1b1812] text-[#f4efe4]">
-                    Semua Bioskop ({venuesInSelectedCity.length})
-                  </option>
-                  {venuesInSelectedCity.map((venue) => (
-                    <option
-                      key={venue.id}
-                      value={venue.id}
-                      className="bg-[#1b1812] text-[#f4efe4]"
-                    >
-                      {venue.name}
-                    </option>
-                  ))}
-                </select>
-                <svg
-                  aria-hidden="true"
-                  width="14"
-                  height="14"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="#ffc24a"
-                  strokeWidth="2"
-                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
-                >
-                  <path d="M4 6l4 4 4-4" />
-                </svg>
+                  onChange={setSelectedVenueId}
+                  options={[
+                    {
+                      value: 'ALL',
+                      label: `Semua Bioskop (${venuesInSelectedCity.length})`,
+                    },
+                    ...venuesInSelectedCity.map((venue) => ({
+                      value: venue.id,
+                      label: venue.name,
+                      searchText: `${venue.name} ${venue.city}`,
+                    })),
+                  ]}
+                  placeholder="Pilih bioskop..."
+                  searchPlaceholder="Cari bioskop..."
+                  emptyText="Bioskop tidak ditemukan"
+                  size="md"
+                  accent
+                />
               </div>
             </div>
           </div>
@@ -288,7 +274,7 @@ export function StudiosPage({
                                     <button
                                       type="button"
                                       onClick={() => onOpenMovieDetail(movie)}
-                                      className="text-left hover:text-[#ffc24a]"
+                                      className="link-underline-inline text-left hover:text-[#ffc24a]"
                                     >
                                       {movie.title}
                                     </button>

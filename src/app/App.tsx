@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { EASE_EXIT, EASE_OUT_EXPO, Reveal } from '@/components/motion/Reveal'
+import { BootSplash } from '@/components/BootSplash'
 import { buildShowtimesForMovie } from '@/features/booking/data/localSeed'
 import { SeatSelectionPage } from '@/features/booking/pages/SeatSelectionPage'
 import { StudiosPage } from '@/features/booking/pages/StudiosPage'
@@ -8,7 +9,7 @@ import { StickyNavbar } from '@/features/movies/components/StickyNavbar'
 import { HomePage } from '@/features/movies/pages/HomePage'
 import { MovieDetailPage } from '@/features/movies/pages/MovieDetailPage'
 import { UpcomingPage } from '@/features/movies/pages/UpcomingPage'
-import { useSmoothScroll } from '@/hooks/useSmoothScroll'
+import { smoothScrollToElement, useSmoothScroll } from '@/hooks/useSmoothScroll'
 import {
   getNowPlayingEnOverviews,
   getNowPlayingMovies,
@@ -24,6 +25,9 @@ export function App() {
   const [upcoming, setUpcoming] = useState<TmdbMovieSummary[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [bootProgress, setBootProgress] = useState(8)
+  const [bootDone, setBootDone] = useState(false)
+  const bootStartedAtRef = useRef<number>(Date.now())
   const reduced = useReducedMotion()
 
   const route = useNavigationStore((s) => s.route)
@@ -42,6 +46,18 @@ export function App() {
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
   }, [syncFromLocation])
+
+  // Scroll smoothly to /sedang-tayang section on direct URL visit or browser history navigation
+  useEffect(() => {
+    if (!bootDone) return
+    if (route.name === 'home' && route.section) {
+      const targetId = route.section
+      const timer = window.setTimeout(() => {
+        smoothScrollToElement(targetId)
+      }, 60)
+      return () => window.clearTimeout(timer)
+    }
+  }, [bootDone, route])
 
   const loadMovies = useCallback(
     async (signal?: AbortSignal) => {
@@ -96,6 +112,45 @@ export function App() {
     return () => controller.abort()
   }, [loadMovies])
 
+  useEffect(() => {
+    if (bootDone) return
+    setBootProgress((p) => (p < 10 ? 10 : p))
+
+    if (typeof document !== 'undefined' && 'fonts' in document) {
+      void (document as Document & { fonts: FontFaceSet }).fonts.ready
+        .then(() => {
+          setBootProgress((p) => (p < 38 ? 38 : p))
+        })
+        .catch(() => {
+          setBootProgress((p) => (p < 38 ? 38 : p))
+        })
+    }
+
+    // Smooth simulated target: frequent small ticks; BootSplash eases display.
+    const id = window.setInterval(() => {
+      setBootProgress((p) => {
+        if (p >= 92) return p
+        const remaining = 92 - p
+        const step = Math.max(0.22, remaining * 0.035)
+        return Math.min(92, Number((p + step).toFixed(3)))
+      })
+    }, 60)
+
+    return () => window.clearInterval(id)
+  }, [bootDone])
+
+  useEffect(() => {
+    if (bootDone || isLoading) return
+    setBootProgress(100)
+    const minVisibleMs = reduced ? 0 : 900
+    const elapsed = Date.now() - bootStartedAtRef.current
+    const remaining = Math.max(0, minVisibleMs - elapsed)
+    // Let the progress lerp visibly reach 100% before fading out.
+    const settleMs = reduced ? 0 : 360
+    const id = window.setTimeout(() => setBootDone(true), remaining + settleMs)
+    return () => window.clearTimeout(id)
+  }, [bootDone, isLoading, reduced])
+
   const catalogQuery = useCatalogStore((s) => s.searchQuery)
   const catalogStudio = useCatalogStore((s) => s.studioFilter)
   const setCatalogQuery = useCatalogStore((s) => s.setSearchQuery)
@@ -133,6 +188,7 @@ export function App() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#12100c] text-[#f4efe4]">
+      <AnimatePresence>{!bootDone ? <BootSplash progress={bootProgress} /> : null}</AnimatePresence>
       <StickyNavbar
         route={route}
         nowPlaying={nowPlaying}
@@ -184,10 +240,10 @@ export function App() {
                 reduced
                   ? { opacity: 0, transition: { duration: 0.08 } }
                   : {
-                      opacity: 0,
-                      y: -4,
-                      transition: { duration: 0.14, ease: EASE_EXIT },
-                    }
+                    opacity: 0,
+                    y: -4,
+                    transition: { duration: 0.14, ease: EASE_EXIT },
+                  }
               }
               transition={{
                 duration: reduced ? 0.1 : 0.24,
@@ -249,9 +305,7 @@ export function App() {
               />
             </span>
             <p className="text-xs text-[#c2b8a3]">
-              Nontonin · Data film dari TMDB API (tidak disponsori atau
-              disertifikasi TMDB). Lokasi bioskop &amp; jadwal saat ini berupa
-              simulasi lokal.
+              Informasi jadwal bioskop & film
             </p>
           </div>
 
@@ -262,21 +316,21 @@ export function App() {
             <button
               type="button"
               onClick={() => goHome('sedang-tayang')}
-              className="hover:text-[#ffc24a]"
+              className="link-underline-smooth py-0.5 hover:text-[#ffc24a]"
             >
               Sedang Tayang
             </button>
             <button
               type="button"
               onClick={goUpcoming}
-              className="hover:text-[#ffc24a]"
+              className="link-underline-smooth py-0.5 hover:text-[#ffc24a]"
             >
               Segera Hadir
             </button>
             <button
               type="button"
               onClick={() => goStudios()}
-              className="hover:text-[#ffc24a]"
+              className="link-underline-smooth py-0.5 hover:text-[#ffc24a]"
             >
               Studio
             </button>

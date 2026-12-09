@@ -1,4 +1,5 @@
 import { Reveal, RevealItem } from '@/components/motion/Reveal'
+import { BTN_DARK, BTN_DARK_FILL } from '@/components/ui/buttonStyles'
 import {
   formatRupiah,
   getStudioSeats,
@@ -44,9 +45,9 @@ export function HomeStudioClassSection({
         <button
           type="button"
           onClick={onGoStudios}
-          className="inline-flex min-h-11 shrink-0 items-center border border-[#4a3c22] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.08em] text-[#f4efe4] transition-colors hover:border-[#ffc24a] hover:text-[#ffd55a]"
+          className={`${BTN_DARK} inline-flex min-h-11 shrink-0 items-center px-5 py-2.5 text-xs font-bold uppercase tracking-[0.08em]`}
         >
-          Buka Halaman Studio
+          <span className="relative z-[1]">Buka Halaman Studio</span>
         </button>
       </Reveal>
 
@@ -98,9 +99,11 @@ export function HomeStudioClassSection({
               <button
                 type="button"
                 onClick={() => onFilterByStudio(studio.studioType)}
-                className="mt-5 inline-flex min-h-10 w-full items-center justify-center border border-[#453821] bg-[#12100c] px-4 py-2 text-xs font-bold uppercase tracking-[0.07em] text-[#f4efe4] transition-colors hover:border-[#ffc24a] hover:bg-[#ffc24a] hover:text-[#0b0b0b]"
+                className={`${BTN_DARK_FILL} mt-5 inline-flex min-h-10 w-full items-center justify-center px-4 py-2 text-xs font-bold uppercase tracking-[0.07em]`}
               >
-                Lihat Film {studio.studioType}
+                <span className="relative z-[1]">
+                  Lihat Film {studio.studioType}
+                </span>
               </button>
             </RevealItem>
           )
