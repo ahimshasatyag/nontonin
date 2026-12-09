@@ -110,9 +110,10 @@ export function StickyNavbar({
     return () => document.removeEventListener('mousedown', handleOutsideClick)
   }, [searchOpen])
 
-  // Over the golden hall hero at scrollY === 0 on HomePage, use Silhouette Ink directly on amber.
-  // Once scrolled (or on dark pages: Segera Hadir / Studio / Detail Film / Pilih Kursi), smoothly morph to obsidian bar.
-  const isOnAmberHero = route.name === 'home' && !scrolled
+  // Over full-bleed dark cinematic backdrops (Home & Film Detail) at top, float cleanly transparent.
+  // Once scrolled (or on solid obsidian pages), smoothly morph to obsidian bar with gold hairline.
+  const isTransparentTop =
+    (route.name === 'home' || route.name === 'movie_detail') && !scrolled
 
   const activeNavKey =
     route.name === 'upcoming'
@@ -128,18 +129,16 @@ export function StickyNavbar({
       ref={headerRef}
       initial={false}
       animate={{
-        backgroundColor: isOnAmberHero
-          ? 'rgba(18, 16, 12, 0)'
+        backgroundColor: isTransparentTop
+          ? 'rgba(12, 10, 8, 0.18)'
           : 'rgba(18, 16, 12, 0.94)',
-        borderBottomColor: isOnAmberHero
-          ? 'rgba(11, 11, 11, 0)'
+        borderBottomColor: isTransparentTop
+          ? 'rgba(255, 194, 74, 0)'
           : 'rgba(255, 194, 74, 0.34)',
       }}
       transition={{ duration: reduced ? 0.08 : 0.24, ease: EASE_OUT_EXPO }}
-      className={`fixed inset-x-0 top-0 z-40 border-b ${
-        isOnAmberHero
-          ? 'on-amber text-[#0b0b0b]'
-          : 'text-[#f4efe4] backdrop-blur-md'
+      className={`fixed inset-x-0 top-0 z-40 border-b text-[#f4efe4] ${
+        isTransparentTop ? '' : 'backdrop-blur-md'
       }`}
     >
       <div
@@ -152,9 +151,7 @@ export function StickyNavbar({
           type="button"
           onClick={() => onGoHome()}
           aria-label="Kembali ke beranda Nontonin"
-          className={`inline-flex shrink-0 items-center transition-colors duration-200 ${
-            isOnAmberHero ? 'bg-[#000000] px-2.5 py-1.5' : 'px-0.5 py-1'
-          }`}
+          className="inline-flex shrink-0 items-center px-0.5 py-1 transition-opacity duration-200 hover:opacity-90"
         >
           <img
             src={nontoninLogo}
@@ -162,9 +159,7 @@ export function StickyNavbar({
             width={111}
             height={40}
             fetchPriority="high"
-            className={`h-8 w-auto object-contain md:h-9 ${
-              isOnAmberHero ? '' : 'mix-blend-lighten'
-            }`}
+            className="h-8 w-auto object-contain mix-blend-lighten md:h-9"
           />
         </button>
 
@@ -200,11 +195,9 @@ export function StickyNavbar({
                 aria-current={isActive ? 'page' : undefined}
                 onClick={item.onClick}
                 className={`relative py-1.5 transition-colors duration-150 ${
-                  isOnAmberHero
-                    ? 'text-[#0b0b0b] hover:opacity-70'
-                    : isActive
-                      ? 'text-[#ffd55a]'
-                      : 'text-[#d7cfbf] hover:text-[#f4efe4]'
+                  isActive
+                    ? 'text-[#ffd55a]'
+                    : 'text-[#e3dcd0] hover:text-[#f4efe4]'
                 }`}
               >
                 <span>{item.label}</span>
@@ -215,9 +208,7 @@ export function StickyNavbar({
                       duration: reduced ? 0.08 : 0.24,
                       ease: EASE_OUT_EXPO,
                     }}
-                    className={`absolute inset-x-0 -bottom-0.5 h-[2px] ${
-                      isOnAmberHero ? 'bg-[#0b0b0b]' : 'bg-[#ffc24a]'
-                    }`}
+                    className="absolute inset-x-0 -bottom-0.5 h-[2px] bg-[#ffc24a]"
                   />
                 )}
               </button>
@@ -227,12 +218,10 @@ export function StickyNavbar({
           {/* Inline Search Input (single clean clear icon, zero inner focus box) */}
           <div
             className={`flex min-h-10 w-[220px] items-center gap-2 border px-3 transition-colors duration-150 lg:w-[270px] ${
-              isOnAmberHero
-                ? searchOpen
-                  ? 'border-[#ffc24a] bg-[#12100c] text-[#f4efe4]'
-                  : 'border-[#0b0b0b] bg-transparent text-[#0b0b0b]'
-                : searchOpen
-                  ? 'border-[#ffc24a] bg-[#1b1812] text-[#f4efe4]'
+              searchOpen
+                ? 'border-[#ffc24a] bg-[#12100c] text-[#f4efe4]'
+                : isTransparentTop
+                  ? 'border-[#f4efe4]/30 bg-[#12100c]/55 text-[#f4efe4] hover:border-[#ffc24a]/70'
                   : 'border-[#4a3c22] bg-[#1b1812] text-[#f4efe4] hover:border-[#c88a1e]'
             }`}
           >
@@ -244,7 +233,7 @@ export function StickyNavbar({
               fill="none"
               stroke="currentColor"
               strokeWidth="2.2"
-              className="shrink-0"
+              className="shrink-0 text-[#ffc24a]"
             >
               <circle cx="11" cy="11" r="7" />
               <path d="M20 20l-3.5-3.5" />
@@ -271,11 +260,7 @@ export function StickyNavbar({
                 setSearchOpen(true)
               }}
               placeholder="Cari judul film..."
-              className={`search-input-clean min-h-9 w-full bg-transparent text-[13px] font-medium normal-case tracking-normal ${
-                isOnAmberHero && !searchOpen
-                  ? 'text-[#0b0b0b] placeholder:text-[#2a1f08]'
-                  : 'text-[#f4efe4] placeholder:text-[#9c917d]'
-              }`}
+              className="search-input-clean min-h-9 w-full bg-transparent text-[13px] font-medium normal-case tracking-normal text-[#f4efe4] placeholder:text-[#b8ae99]"
             />
             {query.trim().length > 0 && (
               <button
@@ -313,9 +298,7 @@ export function StickyNavbar({
             className={`inline-flex min-h-11 min-w-11 items-center justify-center border transition-colors ${
               searchOpen
                 ? 'border-[#ffc24a] bg-[#12100c] text-[#ffd55a]'
-                : isOnAmberHero
-                  ? 'border-[#0b0b0b] text-[#0b0b0b]'
-                  : 'border-[#4a3c22] bg-[#1b1812] text-[#f4efe4]'
+                : 'border-[#4a3c22] bg-[#12100c]/75 text-[#f4efe4]'
             }`}
           >
             <svg
@@ -340,11 +323,7 @@ export function StickyNavbar({
               setSearchOpen(false)
               setMobileMenuOpen((prev) => !prev)
             }}
-            className={`inline-flex min-h-11 min-w-11 items-center justify-center border px-3 text-xs font-bold uppercase tracking-[0.08em] transition-colors ${
-              isOnAmberHero
-                ? 'border-[#0b0b0b] text-[#0b0b0b]'
-                : 'border-[#4a3c22] bg-[#1b1812] text-[#f4efe4]'
-            }`}
+            className="inline-flex min-h-11 min-w-11 items-center justify-center border border-[#4a3c22] bg-[#12100c]/75 px-3 text-xs font-bold uppercase tracking-[0.08em] text-[#f4efe4] transition-colors"
           >
             {mobileMenuOpen ? 'Tutup' : 'Menu'}
           </button>

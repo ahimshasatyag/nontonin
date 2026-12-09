@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
-import { ApertureReveal, Reveal, RevealItem } from '@/components/motion/Reveal'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { RevealItem } from '@/components/motion/Reveal'
 import {
   buildShowtimesForMovie,
   CINEMA_VENUES,
@@ -8,7 +9,11 @@ import {
 import { getMovieDetail, getTmdbImageUrl } from '@/lib/tmdb'
 import type { StudioFilter } from '@/stores/useCatalogStore'
 import type { ShowtimeItem } from '@/types/cinema'
-import type { TmdbMovieDetail, TmdbMovieSummary } from '@/types/tmdb'
+import type {
+  TmdbCastMember,
+  TmdbMovieDetail,
+  TmdbMovieSummary,
+} from '@/types/tmdb'
 
 interface MovieDetailPageProps {
   movieId: number
@@ -18,6 +23,9 @@ interface MovieDetailPageProps {
   onGoStudios: () => void
 }
 
+const CINEMA_EASE = [0.22, 1, 0.36, 1] as const
+const CINEMA_EXIT = [0.4, 0, 0.2, 1] as const
+
 const STUDIO_FILTERS: { value: StudioFilter; label: string }[] = [
   { value: 'ALL', label: 'Semua Studio' },
   { value: 'IMAX', label: 'IMAX' },
@@ -25,6 +33,49 @@ const STUDIO_FILTERS: { value: StudioFilter; label: string }[] = [
   { value: 'PREMIERE', label: 'Premiere' },
   { value: 'REGULAR', label: 'Regular' },
 ]
+
+const LANGUAGE_LABELS: Record<string, string> = {
+  en: 'Inggris',
+  id: 'Indonesia',
+  ja: 'Jepang',
+  ko: 'Korea',
+  hi: 'Hindi',
+  zh: 'Mandarin',
+  fr: 'Prancis',
+  es: 'Spanyol',
+  th: 'Thailand',
+}
+
+function formatLanguage(code?: string): string {
+  if (!code) return 'Tidak tercatat'
+  return LANGUAGE_LABELS[code.toLowerCase()] ?? code.toUpperCase()
+}
+
+function StarRatingInline({ voteAverage }: { voteAverage: number }) {
+  const fullStars = Math.round(Math.max(0, Math.min(5, voteAverage / 2)))
+  return (
+    <span className="inline-flex items-center gap-1">
+      {Array.from({ length: 5 }).map((_, i) => (
+        <svg
+          key={i}
+          aria-hidden="true"
+          width="13"
+          height="13"
+          viewBox="0 0 24 24"
+          fill={i < fullStars ? '#ffc24a' : 'none'}
+          stroke="#ffc24a"
+          strokeWidth="1.8"
+          className={i < fullStars ? 'opacity-100' : 'opacity-40'}
+        >
+          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+        </svg>
+      ))}
+      <span className="tabular ml-1 font-bold text-[#f4efe4]">
+        {voteAverage.toFixed(1)} / 10
+      </span>
+    </span>
+  )
+}
 
 export function MovieDetailPage({
   movieId,
@@ -38,11 +89,19 @@ export function MovieDetailPage({
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [selectedCity, setSelectedCity] = useState<string>('ALL')
   const [studioFilter, setStudioFilter] = useState<StudioFilter>('ALL')
+  const [castPage, setCastPage] = useState(0)
+  const [trailerOpen, setTrailerOpen] = useState(false)
+  const [isLeaving, setIsLeaving] = useState(false)
+  const leaveTimerRef = useRef<number | null>(null)
+  const reduced = useReducedMotion()
 
   useEffect(() => {
     const controller = new AbortController()
     setIsLoading(true)
     setErrorMessage(null)
+    setCastPage(0)
+    setTrailerOpen(false)
+    setIsLeaving(false)
 
     getMovieDetail(movieId, controller.signal)
       .then((data) => {
@@ -62,8 +121,34 @@ export function MovieDetailPage({
         }
       })
 
-    return () => controller.abort()
+    return () => {
+      controller.abort()
+      if (leaveTimerRef.current !== null) {
+        window.clearTimeout(leaveTimerRef.current)
+      }
+    }
   }, [movieId])
+
+  useEffect(() => {
+    if (!trailerOpen) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setTrailerOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [trailerOpen])
+
+  const handleBackSmooth = () => {
+    if (isLeaving) return
+    if (reduced) {
+      onBack()
+      return
+    }
+    setIsLeaving(true)
+    leaveTimerRef.current = window.setTimeout(() => {
+      onBack()
+    }, 240)
+  }
 
   const movieSummary: TmdbMovieSummary | null = useMemo(() => {
     if (detail) {
@@ -80,6 +165,7 @@ export function MovieDetailPage({
         genre_ids: detail.genres.map((g) => g.id),
         popularity: detail.popularity,
         adult: detail.adult,
+        original_language: detail.original_language,
       }
     }
     return initialMovie ?? null
@@ -88,6 +174,11 @@ export function MovieDetailPage({
   const allShowtimes = useMemo(
     () => buildShowtimesForMovie(movieId),
     [movieId],
+  )
+
+  const availableFormats = useMemo(
+    () => Array.from(new Set(allShowtimes.map((s) => s.studioType))),
+    [allShowtimes],
   )
 
   const cities = useMemo(
@@ -111,172 +202,505 @@ export function MovieDetailPage({
   }, [allShowtimes, selectedCity, studioFilter])
 
   const backdropUrl = getTmdbImageUrl(
-    detail?.backdrop_path ?? initialMovie?.backdrop_path,
+    detail?.backdrop_path ??
+      initialMovie?.backdrop_path ??
+      detail?.poster_path ??
+      initialMovie?.poster_path,
     'w1280',
   )
-  const posterUrl = getTmdbImageUrl(
-    detail?.poster_path ?? initialMovie?.poster_path,
-    'w500',
-  )
+
   const trailer = detail?.videos?.results?.find(
     (v) => v.site === 'YouTube' && (v.type === 'Trailer' || v.type === 'Teaser'),
   )
 
+  const directors = useMemo(() => {
+    const crew = detail?.credits?.crew ?? []
+    const names = crew
+      .filter((member) => member.job === 'Director')
+      .map((member) => member.name)
+    return names.length > 0 ? names.slice(0, 2).join(', ') : null
+  }, [detail])
+
+  const countries = useMemo(() => {
+    const list = detail?.production_countries ?? []
+    if (list.length === 0) return null
+    return list
+      .slice(0, 2)
+      .map((c) => c.name)
+      .join(', ')
+  }, [detail])
+
+  const castPages = useMemo<TmdbCastMember[][]>(() => {
+    const list = (detail?.credits?.cast ?? []).slice(0, 9)
+    const pages: TmdbCastMember[][] = []
+    for (let i = 0; i < list.length; i += 3) {
+      pages.push(list.slice(i, i + 3))
+    }
+    return pages
+  }, [detail])
+
+  const maxCastPage = Math.max(0, castPages.length - 1)
+  const safeCastPage = Math.min(castPage, maxCastPage)
+
+  const handlePlayTrailer = () => {
+    if (trailer) {
+      setTrailerOpen(true)
+      return
+    }
+    if (movieSummary) {
+      const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${movieSummary.title} official trailer`)}`
+      window.open(searchUrl, '_blank', 'noopener,noreferrer')
+    }
+  }
+
+  const specRows = [
+    {
+      label: 'Rating',
+      content:
+        movieSummary && movieSummary.vote_average > 0 ? (
+          <StarRatingInline voteAverage={movieSummary.vote_average} />
+        ) : (
+          <span className="text-[#d7cfbf]">Belum ada skor</span>
+        ),
+    },
+    {
+      label: 'Format',
+      content: (
+        <span className="font-semibold text-[#f4efe4]">
+          {availableFormats.join(', ')}
+        </span>
+      ),
+    },
+    {
+      label: 'Genre',
+      content: (
+        <span className="text-[#f4efe4]">
+          {detail?.genres?.length
+            ? detail.genres.map((g) => g.name).join(', ')
+            : isLoading
+              ? 'Memuat...'
+              : 'Tidak tercatat'}
+        </span>
+      ),
+    },
+    {
+      label: 'Negara',
+      content: (
+        <span className="text-[#f4efe4]">
+          {countries ?? (isLoading ? 'Memuat...' : 'Internasional')}
+        </span>
+      ),
+    },
+    {
+      label: 'Durasi',
+      content: (
+        <span className="tabular text-[#f4efe4]">
+          {detail?.runtime
+            ? `${detail.runtime} menit`
+            : isLoading
+              ? 'Memuat...'
+              : 'Menyusul'}
+        </span>
+      ),
+    },
+    {
+      label: 'Bahasa',
+      content: (
+        <span className="text-[#f4efe4]">
+          {formatLanguage(
+            detail?.original_language ?? movieSummary?.original_language,
+          )}
+        </span>
+      ),
+    },
+    {
+      label: 'Sutradara',
+      content: (
+        <span className="text-[#f4efe4]">
+          {directors ?? (isLoading ? 'Memuat...' : 'Tidak tercatat')}
+        </span>
+      ),
+    },
+  ]
+
   return (
-    <div className="min-h-screen bg-[#12100c] pt-[74px] text-[#f4efe4] md:pt-[84px]">
-      {/* Backdrop Header */}
-      <section className="relative overflow-hidden border-b border-[#332b1c] bg-[#16130e]">
+    <div className="min-h-screen bg-[#12100c] text-[#f4efe4]">
+      {/* Full-Bleed Cinematic Film Detail Hero Stage (unbroken backdrop + staged reveal matching video) */}
+      <section className="relative min-h-[700px] overflow-hidden bg-[#0e0c09] pt-[84px] md:min-h-[760px] md:pt-[96px]">
         {backdropUrl && (
-          <div aria-hidden="true" className="absolute inset-0">
-            <img
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+            <motion.img
               src={backdropUrl}
               alt=""
               width={1280}
               height={720}
-              className="h-full w-full object-cover opacity-22"
+              fetchPriority="high"
+              initial={
+                reduced
+                  ? { opacity: 0.78, scale: 1 }
+                  : { opacity: 0.8, scale: 1.04 }
+              }
+              animate={
+                isLeaving
+                  ? { opacity: 0.74, scale: 1.02 }
+                  : { opacity: 0.78, scale: 1 }
+              }
+              transition={{
+                duration: reduced ? 0.1 : isLeaving ? 0.24 : 0.85,
+                ease: CINEMA_EASE,
+              }}
+              className="h-full w-full object-cover object-center will-change-transform"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#12100c] via-[#12100c]/82 to-[#12100c]/55" />
+            <div
+              className="absolute inset-0"
+              style={{
+                background:
+                  'linear-gradient(90deg, rgba(11,10,8,0.92) 0%, rgba(11,10,8,0.40) 38%, rgba(11,10,8,0.34) 58%, rgba(11,10,8,0.94) 100%)',
+              }}
+            />
+            <div
+              className="absolute inset-x-0 top-0 h-32"
+              style={{
+                background:
+                  'linear-gradient(180deg, rgba(11,10,8,0.86) 0%, rgba(11,10,8,0) 100%)',
+              }}
+            />
+            <div
+              className="absolute inset-x-0 bottom-0 h-36"
+              style={{
+                background:
+                  'linear-gradient(0deg, #12100c 0%, rgba(18,16,12,0.52) 55%, rgba(18,16,12,0) 100%)',
+              }}
+            />
           </div>
         )}
 
-        <div className="relative z-10 mx-auto max-w-[1380px] px-5 py-8 md:px-10 md:py-12">
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="relative z-10 mx-auto flex min-h-[620px] max-w-[1380px] flex-col justify-between px-5 pb-12 pt-5 md:min-h-[660px] md:px-10 md:pb-14 md:pt-8">
+          {/* Top Utility Navigation */}
+          <motion.div
+            initial={reduced ? { opacity: 1 } : { opacity: 0, y: -8 }}
+            animate={isLeaving ? { opacity: 0, y: -8 } : { opacity: 1, y: 0 }}
+            transition={{
+              duration: reduced ? 0.08 : isLeaving ? 0.18 : 0.4,
+              ease: CINEMA_EASE,
+            }}
+            className="flex flex-wrap items-center justify-between gap-3"
+          >
             <button
               type="button"
-              onClick={onBack}
-              className="inline-flex min-h-10 items-center gap-2 border border-[#4a3c22] bg-[#12100c]/90 px-4 py-2 text-xs font-bold uppercase tracking-[0.07em] text-[#f4efe4] transition-colors hover:border-[#ffc24a] hover:text-[#ffd55a]"
+              onClick={handleBackSmooth}
+              className="inline-flex min-h-10 items-center gap-2 border border-[#f4efe4]/30 bg-[#12100c]/70 px-4 py-2 text-xs font-bold uppercase tracking-[0.07em] text-[#f4efe4] transition-colors hover:border-[#ffc24a] hover:text-[#ffd55a]"
             >
-              <span>Kembali ke Daftar Film</span>
+              <svg
+                aria-hidden="true"
+                width="14"
+                height="14"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path d="M10 3.5L5.5 8l4.5 4.5" />
+              </svg>
+              <span>Kembali</span>
             </button>
 
             <button
               type="button"
               onClick={onGoStudios}
-              className="inline-flex min-h-10 items-center border border-[#332b1c] bg-[#1b1812]/90 px-4 py-2 text-xs font-semibold uppercase tracking-[0.06em] text-[#e5a32b] transition-colors hover:border-[#ffc24a]"
+              className="inline-flex min-h-10 items-center border border-[#3b311f] bg-[#12100c]/75 px-4 py-2 text-xs font-semibold uppercase tracking-[0.06em] text-[#e5a32b] transition-colors hover:border-[#ffc24a]"
             >
-              Lihat Semua Lokasi Bioskop
+              Semua Lokasi Bioskop
             </button>
-          </div>
+          </motion.div>
 
           {errorMessage && !movieSummary ? (
-            <div role="alert" className="border border-[#9a6a12] bg-[#1b1812] p-6">
+            <div
+              role="alert"
+              className="my-auto max-w-xl border border-[#9a6a12] bg-[#1b1812]/95 p-6"
+            >
               <h1 className="font-display text-3xl font-bold uppercase text-[#ffc24a]">
                 Gagal Memuat Detail Film
               </h1>
               <p className="mt-2 text-sm text-[#f4efe4]">{errorMessage}</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-7 md:grid-cols-[240px_1fr] lg:gap-10">
-              <Reveal immediate y={12}>
-                <div className="aspect-[2/3] w-[200px] overflow-hidden border border-[#3b311f] bg-[#1b1812] md:w-[240px]">
-                  {posterUrl ? (
-                    <img
-                      src={posterUrl}
-                      alt={`Poster film ${movieSummary?.title ?? ''}`}
-                      width={500}
-                      height={750}
-                      fetchPriority="high"
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center p-4 text-center text-xs text-[#c2b8a3]">
-                      {isLoading ? 'Memuat poster...' : 'Poster belum tersedia'}
-                    </div>
-                  )}
-                </div>
-              </Reveal>
-
-              <div className="flex flex-col justify-between gap-6">
-                <div>
-                  <ApertureReveal delay={0.04}>
-                    <h1 className="font-display text-4xl font-extrabold uppercase leading-[0.94] tracking-[-0.02em] text-[#f4efe4] md:text-6xl">
-                      {movieSummary?.title ?? 'Memuat Detail Film...'}
-                    </h1>
-                  </ApertureReveal>
-
-                  <Reveal immediate delay={0.1} y={10}>
-                    <div className="tabular mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-bold uppercase tracking-[0.06em] text-[#e5a32b]">
-                      {movieSummary && (
-                        <span>
-                          TMDB {movieSummary.vote_average.toFixed(1)} / 10
-                        </span>
-                      )}
-                      {detail?.runtime ? (
-                        <span className="text-[#f4efe4]">
-                          {detail.runtime} Menit
-                        </span>
-                      ) : null}
-                      {movieSummary?.release_date && (
-                        <span className="text-[#c2b8a3]">
-                          Rilis {movieSummary.release_date}
-                        </span>
-                      )}
-                    </div>
-
-                    {detail?.genres && detail.genres.length > 0 && (
-                      <div className="mt-4 flex flex-wrap gap-2">
-                        {detail.genres.map((genre) => (
-                          <span
-                            key={genre.id}
-                            className="border border-[#3b311f] bg-[#1b1812] px-3 py-1 text-xs font-semibold text-[#f4efe4]"
-                          >
-                            {genre.name}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    <p className="mt-5 max-w-[68ch] text-sm leading-relaxed text-[#d7cfbf] md:text-base">
-                      {detail?.overview?.trim() ||
-                        movieSummary?.overview?.trim() ||
-                        (isLoading
-                          ? 'Memuat sinopsis dan daftar pemeran dari TMDB...'
-                          : 'Sinopsis belum tersedia dari TMDB untuk judul ini.')}
-                    </p>
-
-                    {detail?.credits?.cast && detail.credits.cast.length > 0 && (
-                      <div className="mt-5 border-t border-[#332b1c] pt-4 text-xs text-[#c2b8a3]">
-                        <span className="font-bold uppercase tracking-[0.06em] text-[#f4efe4]">
-                          Pemeran Utama:{' '}
-                        </span>
-                        {detail.credits.cast
-                          .slice(0, 6)
-                          .map((c) => c.name)
-                          .join(', ')}
-                      </div>
-                    )}
-                  </Reveal>
+            <div className="my-auto grid grid-cols-1 items-center gap-10 py-8 lg:grid-cols-12 lg:gap-6">
+              {/* LEFT COLUMN: Stage 1 Title + Stage 2 Staggered Metadata Spec Table */}
+              <div className="lg:col-span-4">
+                <div className="overflow-hidden">
+                  <motion.h1
+                    initial={reduced ? { opacity: 1 } : { opacity: 0, y: 28 }}
+                    animate={
+                      isLeaving
+                        ? { opacity: 0, x: -24 }
+                        : { opacity: 1, y: 0, x: 0 }
+                    }
+                    transition={{
+                      duration: reduced ? 0.08 : isLeaving ? 0.22 : 0.52,
+                      delay: reduced || isLeaving ? 0 : 0.04,
+                      ease: isLeaving ? CINEMA_EXIT : CINEMA_EASE,
+                    }}
+                    className="font-display text-[clamp(2.6rem,4.6vw,4.2rem)] font-extrabold uppercase leading-[0.94] tracking-[-0.02em] text-[#f4efe4]"
+                  >
+                    {movieSummary?.title ?? 'Memuat Detail Film...'}
+                  </motion.h1>
                 </div>
 
-                <Reveal
-                  immediate
-                  delay={0.16}
-                  y={10}
-                  className="flex flex-wrap items-center gap-3"
-                >
-                  {movieSummary && allShowtimes[0] && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onPickShowtime(movieSummary, allShowtimes[0])
+                <dl className="mt-6 space-y-3 text-xs sm:text-sm">
+                  {specRows.map((row, idx) => (
+                    <motion.div
+                      key={row.label}
+                      initial={
+                        reduced ? { opacity: 1 } : { opacity: 0, x: -16 }
                       }
-                      className="inline-flex min-h-11 items-center bg-[#ffc24a] px-6 py-2.5 text-xs font-bold uppercase tracking-[0.08em] text-[#0b0b0b] transition-colors hover:bg-[#ffd55a]"
+                      animate={
+                        isLeaving
+                          ? { opacity: 0, x: -20 }
+                          : { opacity: 1, x: 0 }
+                      }
+                      transition={{
+                        duration: reduced ? 0.08 : isLeaving ? 0.2 : 0.44,
+                        delay:
+                          reduced || isLeaving ? 0 : 0.14 + idx * 0.042,
+                        ease: isLeaving ? CINEMA_EXIT : CINEMA_EASE,
+                      }}
+                      className="grid grid-cols-[100px_1fr] items-baseline gap-3"
                     >
-                      Langsung Pilih Kursi 3D ({allShowtimes[0].timeLabel})
-                    </button>
-                  )}
+                      <dt className="text-[#c2b8a3]">{row.label}</dt>
+                      <dd>{row.content}</dd>
+                    </motion.div>
+                  ))}
+                </dl>
+              </div>
 
-                  {trailer && (
-                    <a
-                      href={`https://www.youtube.com/watch?v=${trailer.key}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex min-h-11 items-center border border-[#ffc24a] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.08em] text-[#ffd55a] transition-colors hover:bg-[#ffc24a] hover:text-[#0b0b0b]"
-                    >
-                      Tonton Trailer di YouTube
-                    </a>
+              {/* CENTER COLUMN: Stage 4 Centered Circular Play Trailer Button */}
+              <motion.div
+                initial={
+                  reduced ? { opacity: 1 } : { opacity: 0, scale: 0.74 }
+                }
+                animate={
+                  isLeaving
+                    ? { opacity: 0, scale: 0.82 }
+                    : { opacity: 1, scale: 1 }
+                }
+                transition={{
+                  duration: reduced ? 0.08 : isLeaving ? 0.2 : 0.5,
+                  delay: reduced || isLeaving ? 0 : 0.3,
+                  ease: isLeaving ? CINEMA_EXIT : CINEMA_EASE,
+                }}
+                className="flex flex-col items-center justify-center py-4 lg:col-span-4 lg:py-0"
+              >
+                <button
+                  type="button"
+                  onClick={handlePlayTrailer}
+                  aria-label={
+                    trailer
+                      ? `Putar trailer ${movieSummary?.title ?? 'film'}`
+                      : `Cari trailer ${movieSummary?.title ?? 'film'} di YouTube`
+                  }
+                  className="group relative inline-flex h-20 w-20 items-center justify-center rounded-full border-2 border-[#f4efe4]/75 bg-[#12100c]/45 text-[#f4efe4] transition-all duration-200 hover:scale-105 hover:border-[#ffc24a] hover:bg-[#ffc24a] hover:text-[#0b0b0b] md:h-24 md:w-24"
+                >
+                  <svg
+                    aria-hidden="true"
+                    width="30"
+                    height="30"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    className="translate-x-0.5"
+                  >
+                    <polygon points="7 4 20 12 7 20 7 4" />
+                  </svg>
+                </button>
+                <span className="mt-3 text-[11px] font-bold uppercase tracking-[0.1em] text-[#d7cfbf]">
+                  {trailer ? 'Putar Trailer Resmi' : 'Cari Trailer di YouTube'}
+                </span>
+              </motion.div>
+
+              {/* RIGHT COLUMN: Stage 3 Continuous Horizontal Cast Track + Stage 5 Storyline */}
+              <div className="flex flex-col gap-6 lg:col-span-4">
+                <motion.div
+                  initial={reduced ? { opacity: 1 } : { opacity: 0, x: 36 }}
+                  animate={
+                    isLeaving ? { opacity: 0, x: 36 } : { opacity: 1, x: 0 }
+                  }
+                  transition={{
+                    duration: reduced ? 0.08 : isLeaving ? 0.22 : 0.54,
+                    delay: reduced || isLeaving ? 0 : 0.22,
+                    ease: isLeaving ? CINEMA_EXIT : CINEMA_EASE,
+                  }}
+                >
+                  <h2 className="text-sm font-bold tracking-[0.04em] text-[#f4efe4]">
+                    Pemeran Utama
+                  </h2>
+
+                  {isLoading && castPages.length === 0 ? (
+                    <div className="mt-3 grid grid-cols-3 gap-3">
+                      {Array.from({ length: 3 }).map((_, i) => (
+                        <div
+                          key={`cast-sk-${i}`}
+                          className="aspect-[4/3] border border-[#2c2417] bg-[#1b1812]/80"
+                        />
+                      ))}
+                    </div>
+                  ) : castPages.length === 0 ? (
+                    <p className="mt-2 text-xs text-[#c2b8a3]">
+                      Daftar pemeran belum tersedia dari TMDB.
+                    </p>
+                  ) : (
+                    <>
+                      {/* True Continuous Horizontal Sliding Track */}
+                      <div className="mt-3 overflow-hidden">
+                        <motion.div
+                          className="flex will-change-transform"
+                          animate={{ x: `-${safeCastPage * 100}%` }}
+                          transition={{
+                            duration: reduced ? 0.08 : 0.52,
+                            ease: CINEMA_EASE,
+                          }}
+                        >
+                          {castPages.map((pageActors, pageIdx) => (
+                            <div
+                              key={`cast-page-${pageIdx}`}
+                              className="grid w-full shrink-0 grid-cols-3 gap-3"
+                            >
+                              {pageActors.map((actor) => {
+                                const photoUrl = getTmdbImageUrl(
+                                  actor.profile_path,
+                                  'w185',
+                                )
+                                return (
+                                  <div key={actor.id} className="min-w-0">
+                                    <div className="aspect-[4/3] w-full overflow-hidden border border-[#f4efe4]/22 bg-[#1b1812]">
+                                      {photoUrl ? (
+                                        <img
+                                          src={photoUrl}
+                                          alt={actor.name}
+                                          width={185}
+                                          height={139}
+                                          decoding="async"
+                                          className="h-full w-full object-cover object-top"
+                                        />
+                                      ) : (
+                                        <div className="flex h-full w-full items-center justify-center text-xs font-bold text-[#c2b8a3]">
+                                          {actor.name.slice(0, 2).toUpperCase()}
+                                        </div>
+                                      )}
+                                    </div>
+                                    <div className="mt-1.5 truncate text-xs font-semibold text-[#f4efe4]">
+                                      {actor.name}
+                                    </div>
+                                    {actor.character && (
+                                      <div className="truncate text-[10px] text-[#c2b8a3]">
+                                        {actor.character}
+                                      </div>
+                                    )}
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          ))}
+                        </motion.div>
+                      </div>
+
+                      {/* Cast Carousel Arrows + Sliding Thumb Progress Bar (exact video behavior) */}
+                      <div className="mt-4 flex items-center gap-3">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCastPage((prev) =>
+                                prev <= 0 ? maxCastPage : prev - 1,
+                              )
+                            }
+                            disabled={maxCastPage === 0}
+                            aria-label="Pemeran sebelumnya"
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#f4efe4]/30 bg-[#12100c]/70 text-[#f4efe4] transition-colors hover:border-[#ffc24a] hover:bg-[#ffc24a] hover:text-[#0b0b0b] disabled:opacity-35"
+                          >
+                            <svg
+                              aria-hidden="true"
+                              width="14"
+                              height="14"
+                              viewBox="0 0 16 16"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                            >
+                              <path d="M10 3.5L5.5 8l4.5 4.5" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCastPage((prev) =>
+                                prev >= maxCastPage ? 0 : prev + 1,
+                              )
+                            }
+                            disabled={maxCastPage === 0}
+                            aria-label="Pemeran berikutnya"
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#f4efe4]/30 bg-[#12100c]/70 text-[#f4efe4] transition-colors hover:border-[#ffc24a] hover:bg-[#ffc24a] hover:text-[#0b0b0b] disabled:opacity-35"
+                          >
+                            <svg
+                              aria-hidden="true"
+                              width="14"
+                              height="14"
+                              viewBox="0 0 16 16"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                            >
+                              <path d="M6 3.5L10.5 8 6 12.5" />
+                            </svg>
+                          </button>
+                        </div>
+
+                        <div
+                          aria-hidden="true"
+                          className="relative h-[2px] flex-1 overflow-hidden bg-[#f4efe4]/20"
+                        >
+                          <motion.div
+                            className="h-full bg-[#ffc24a]"
+                            style={{
+                              width: `${100 / Math.max(1, castPages.length)}%`,
+                            }}
+                            animate={{ x: `${safeCastPage * 100}%` }}
+                            transition={{
+                              duration: reduced ? 0.08 : 0.45,
+                              ease: CINEMA_EASE,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </>
                   )}
-                </Reveal>
+                </motion.div>
+
+                {/* Stage 5: Sinopsis (Storyline) */}
+                <motion.div
+                  initial={reduced ? { opacity: 1 } : { opacity: 0, y: 18 }}
+                  animate={
+                    isLeaving
+                      ? { opacity: 0, x: 28 }
+                      : { opacity: 1, y: 0, x: 0 }
+                  }
+                  transition={{
+                    duration: reduced ? 0.08 : isLeaving ? 0.2 : 0.52,
+                    delay: reduced || isLeaving ? 0 : 0.34,
+                    ease: isLeaving ? CINEMA_EXIT : CINEMA_EASE,
+                  }}
+                  className="border-t border-[#f4efe4]/16 pt-5"
+                >
+                  <h2 className="text-sm font-bold tracking-[0.04em] text-[#f4efe4]">
+                    Sinopsis
+                  </h2>
+                  <p className="mt-2.5 text-xs leading-relaxed text-[#d7cfbf] sm:text-sm">
+                    {detail?.overview?.trim() ||
+                      movieSummary?.overview?.trim() ||
+                      (isLoading
+                        ? 'Memuat sinopsis film dari TMDB...'
+                        : 'Sinopsis resmi belum tersedia dari TMDB untuk judul ini.')}
+                  </p>
+                </motion.div>
               </div>
             </div>
           )}
@@ -285,6 +709,7 @@ export function MovieDetailPage({
 
       {/* Showtimes Grouped by Cinema Venue */}
       <section
+        id="detail-jadwal"
         aria-labelledby="heading-detail-showtimes"
         className="mx-auto max-w-[1380px] px-5 py-12 md:px-10 md:py-16"
       >
@@ -302,39 +727,36 @@ export function MovieDetailPage({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* City filter */}
-            <div
-              role="group"
-              aria-label="Filter kota bioskop"
-              className="flex flex-wrap gap-1.5"
+          <div
+            role="group"
+            aria-label="Filter kota bioskop"
+            className="flex flex-wrap gap-1.5"
+          >
+            <button
+              type="button"
+              onClick={() => setSelectedCity('ALL')}
+              className={`min-h-9 border px-3 py-1.5 text-xs font-bold uppercase tracking-[0.06em] ${
+                selectedCity === 'ALL'
+                  ? 'border-[#ffc24a] bg-[#ffc24a] text-[#0b0b0b]'
+                  : 'border-[#332b1c] bg-[#1b1812] text-[#f4efe4] hover:border-[#c88a1e]'
+              }`}
             >
+              Semua Kota
+            </button>
+            {cities.map((city) => (
               <button
+                key={city}
                 type="button"
-                onClick={() => setSelectedCity('ALL')}
+                onClick={() => setSelectedCity(city)}
                 className={`min-h-9 border px-3 py-1.5 text-xs font-bold uppercase tracking-[0.06em] ${
-                  selectedCity === 'ALL'
+                  selectedCity === city
                     ? 'border-[#ffc24a] bg-[#ffc24a] text-[#0b0b0b]'
                     : 'border-[#332b1c] bg-[#1b1812] text-[#f4efe4] hover:border-[#c88a1e]'
                 }`}
               >
-                Semua Kota
+                {city}
               </button>
-              {cities.map((city) => (
-                <button
-                  key={city}
-                  type="button"
-                  onClick={() => setSelectedCity(city)}
-                  className={`min-h-9 border px-3 py-1.5 text-xs font-bold uppercase tracking-[0.06em] ${
-                    selectedCity === city
-                      ? 'border-[#ffc24a] bg-[#ffc24a] text-[#0b0b0b]'
-                      : 'border-[#332b1c] bg-[#1b1812] text-[#f4efe4] hover:border-[#c88a1e]'
-                  }`}
-                >
-                  {city}
-                </button>
-              ))}
-            </div>
+            ))}
           </div>
         </div>
 
@@ -435,6 +857,59 @@ export function MovieDetailPage({
           </div>
         )}
       </section>
+
+      {/* In-Page YouTube Trailer Player Modal */}
+      <AnimatePresence>
+        {trailerOpen && trailer && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Trailer ${movieSummary?.title ?? 'Film'}`}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 md:p-10"
+          >
+            <motion.div
+              aria-hidden="true"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setTrailerOpen(false)}
+              className="fixed inset-0 bg-[#080705]/90"
+            />
+            <motion.div
+              initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+              transition={{
+                duration: reduced ? 0.08 : 0.22,
+                ease: CINEMA_EASE,
+              }}
+              className="relative z-10 w-full max-w-4xl border border-[#4a3c22] bg-[#12100c]"
+            >
+              <div className="flex items-center justify-between border-b border-[#332b1c] px-4 py-3">
+                <span className="font-display text-xl font-bold uppercase text-[#f4efe4]">
+                  Trailer: {movieSummary?.title}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setTrailerOpen(false)}
+                  className="min-h-9 border border-[#4a3c22] px-3 text-xs font-bold uppercase tracking-[0.07em] text-[#f4efe4] hover:border-[#ffc24a] hover:text-[#ffd55a]"
+                >
+                  Tutup
+                </button>
+              </div>
+              <div className="aspect-video w-full bg-black">
+                <iframe
+                  title={`Trailer ${movieSummary?.title ?? ''}`}
+                  src={`https://www.youtube.com/embed/${trailer.key}?autoplay=1&rel=0`}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                  className="h-full w-full border-0"
+                />
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }

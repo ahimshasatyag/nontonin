@@ -84,7 +84,7 @@ async function tmdbRequest<T>(
 
 export function getTmdbImageUrl(
   path: string | null | undefined,
-  size: 'w342' | 'w500' | 'w780' | 'w1280' = 'w500',
+  size: 'w185' | 'w342' | 'w500' | 'w780' | 'w1280' = 'w500',
 ): string | null {
   if (!path) return null
   return `${env.tmdbImageBaseUrl}/${size}${path}`
@@ -131,29 +131,35 @@ export async function getMovieDetail(
   movieId: number,
   signal?: AbortSignal,
 ): Promise<TmdbMovieDetail> {
-  const idDetail = await tmdbRequest<TmdbMovieDetail>(
-    `/movie/${movieId}`,
-    { language: 'id-ID', append_to_response: 'videos,credits' },
-    signal,
-  )
-  if (idDetail.overview && idDetail.overview.trim().length > 0) {
-    return idDetail
-  }
-  try {
-    const enDetail = await tmdbRequest<TmdbMovieDetail>(
+  const [idDetail, enDetail] = await Promise.all([
+    tmdbRequest<TmdbMovieDetail>(
+      `/movie/${movieId}`,
+      { language: 'id-ID', append_to_response: 'videos,credits' },
+      signal,
+    ),
+    tmdbRequest<TmdbMovieDetail>(
       `/movie/${movieId}`,
       { language: 'en-US', append_to_response: 'videos' },
       signal,
-    )
-    return {
-      ...idDetail,
-      overview: enDetail.overview || idDetail.overview,
-      videos:
-        idDetail.videos?.results?.length
-          ? idDetail.videos
-          : enDetail.videos,
-    }
-  } catch {
-    return idDetail
+    ).catch(() => null),
+  ])
+
+  const hasIdOverview = Boolean(
+    idDetail.overview && idDetail.overview.trim().length > 0,
+  )
+  const hasIdTrailer = Boolean(
+    idDetail.videos?.results?.some(
+      (v) => v.site === 'YouTube' && (v.type === 'Trailer' || v.type === 'Teaser'),
+    ),
+  )
+
+  return {
+    ...idDetail,
+    overview: hasIdOverview
+      ? idDetail.overview
+      : enDetail?.overview || idDetail.overview,
+    videos: hasIdTrailer
+      ? idDetail.videos
+      : enDetail?.videos ?? idDetail.videos,
   }
 }

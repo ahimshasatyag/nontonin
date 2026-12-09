@@ -1,13 +1,12 @@
 import { useMemo } from 'react'
 import { buildShowtimesForMovie } from '@/features/booking/data/localSeed'
+import {
+  CinematicShowcaseHero,
+  type ShowcaseMovieEntry,
+} from '@/features/movies/components/CinematicShowcaseHero'
 import { HomeStudioClassSection } from '@/features/movies/components/HomeStudioClassSection'
 import { HomeUpcomingPreviewSection } from '@/features/movies/components/HomeUpcomingPreviewSection'
 import { HomeVenueScheduleSection } from '@/features/movies/components/HomeVenueScheduleSection'
-import {
-  type CatalogMovieEntry,
-  MovieCatalogSection,
-} from '@/features/movies/components/MovieCatalogSection'
-import { ProjectionHallHero } from '@/features/movies/components/ProjectionHallHero'
 import { useCatalogStore } from '@/stores/useCatalogStore'
 import type { ShowtimeItem } from '@/types/cinema'
 import type { TmdbMovieSummary } from '@/types/tmdb'
@@ -40,14 +39,14 @@ export function HomePage({
   const setStudioFilter = useCatalogStore((s) => s.setStudioFilter)
   const setSearchQuery = useCatalogStore((s) => s.setSearchQuery)
 
-  const allEntries = useMemo<CatalogMovieEntry[]>(() => {
+  const allEntries = useMemo<ShowcaseMovieEntry[]>(() => {
     return nowPlaying.slice(0, 13).map((movie) => ({
       movie,
       showtimes: buildShowtimesForMovie(movie.id),
     }))
   }, [nowPlaying])
 
-  const filteredEntries = useMemo<CatalogMovieEntry[]>(() => {
+  const filteredEntries = useMemo<ShowcaseMovieEntry[]>(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase()
     return allEntries
       .map((entry) => {
@@ -70,24 +69,9 @@ export function HomePage({
       })
   }, [allEntries, studioFilter, searchQuery])
 
-  const featuredSlots = useMemo(() => {
-    return allEntries
-      .slice(0, 2)
-      .filter((entry) => entry.showtimes.length > 0)
-      .map((entry) => ({
-        movie: entry.movie,
-        showtime: entry.showtimes[0],
-      }))
-  }, [allEntries])
-
   return (
     <div id="top" className="bg-[#12100c] text-[#f4efe4]">
-      <ProjectionHallHero
-        featuredSlots={featuredSlots}
-        onOpenSeatSelection={onPickShowtime}
-      />
-
-      <MovieCatalogSection
+      <CinematicShowcaseHero
         entries={filteredEntries}
         totalBeforeFilter={allEntries.length}
         studioFilter={studioFilter}

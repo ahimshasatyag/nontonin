@@ -11,6 +11,7 @@ export interface TmdbMovieSummary {
   genre_ids: number[]
   popularity: number
   adult: boolean
+  original_language?: string
 }
 
 export interface TmdbPaginatedResponse<T> {
@@ -41,15 +42,29 @@ export interface TmdbCastMember {
   profile_path: string | null
 }
 
+export interface TmdbCrewMember {
+  id: number
+  name: string
+  job: string
+  department: string
+}
+
+export interface TmdbProductionCountry {
+  iso_3166_1: string
+  name: string
+}
+
 export interface TmdbMovieDetail extends Omit<TmdbMovieSummary, 'genre_ids'> {
   genres: TmdbGenre[]
   runtime: number | null
   tagline: string
+  production_countries?: TmdbProductionCountry[]
   videos?: {
     results: TmdbVideo[]
   }
   credits?: {
     cast: TmdbCastMember[]
+    crew?: TmdbCrewMember[]
   }
 }
 

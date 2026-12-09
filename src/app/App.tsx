@@ -147,88 +147,87 @@ export function App() {
       />
 
       <main className="flex-1">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={routeKey}
-            initial={reduced ? { opacity: 1 } : { opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={
-              reduced
-                ? { opacity: 0, transition: { duration: 0.08 } }
-                : {
-                    opacity: 0,
-                    y: -4,
-                    transition: { duration: 0.14, ease: EASE_EXIT },
-                  }
+        {route.name === 'home' ? (
+          <HomePage
+            nowPlaying={nowPlaying}
+            upcoming={upcoming}
+            isLoading={isLoading}
+            errorMessage={errorMessage}
+            onRetry={() => void loadMovies()}
+            onOpenMovieDetail={goMovieDetail}
+            onPickShowtime={goSeatSelection}
+            onGoUpcoming={goUpcoming}
+            onGoStudios={() => goStudios()}
+          />
+        ) : route.name === 'movie_detail' ? (
+          <MovieDetailPage
+            key={`movie-${route.movieId}`}
+            movieId={route.movieId}
+            initialMovie={
+              movieCache[route.movieId] ??
+              nowPlaying.find((m) => m.id === route.movieId) ??
+              upcoming.find((m) => m.id === route.movieId)
             }
-            transition={{
-              duration: reduced ? 0.1 : 0.24,
-              ease: EASE_OUT_EXPO,
-            }}
-          >
-            {route.name === 'home' && (
-              <HomePage
-                nowPlaying={nowPlaying}
-                upcoming={upcoming}
-                isLoading={isLoading}
-                errorMessage={errorMessage}
-                onRetry={() => void loadMovies()}
-                onOpenMovieDetail={goMovieDetail}
-                onPickShowtime={goSeatSelection}
-                onGoUpcoming={goUpcoming}
-                onGoStudios={() => goStudios()}
-              />
-            )}
+            onBack={() => goHome()}
+            onPickShowtime={goSeatSelection}
+            onGoStudios={() => goStudios()}
+          />
+        ) : (
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={routeKey}
+              initial={reduced ? { opacity: 1 } : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={
+                reduced
+                  ? { opacity: 0, transition: { duration: 0.08 } }
+                  : {
+                      opacity: 0,
+                      y: -4,
+                      transition: { duration: 0.14, ease: EASE_EXIT },
+                    }
+              }
+              transition={{
+                duration: reduced ? 0.1 : 0.24,
+                ease: EASE_OUT_EXPO,
+              }}
+            >
+              {route.name === 'upcoming' && (
+                <UpcomingPage
+                  movies={upcoming}
+                  isLoading={isLoading}
+                  errorMessage={errorMessage}
+                  onRetry={() => void loadMovies()}
+                  onOpenMovieDetail={goMovieDetail}
+                  onGoHome={() => goHome('sedang-tayang')}
+                />
+              )}
 
-            {route.name === 'upcoming' && (
-              <UpcomingPage
-                movies={upcoming}
-                isLoading={isLoading}
-                errorMessage={errorMessage}
-                onRetry={() => void loadMovies()}
-                onOpenMovieDetail={goMovieDetail}
-                onGoHome={() => goHome('sedang-tayang')}
-              />
-            )}
+              {route.name === 'studios' && (
+                <StudiosPage
+                  nowPlaying={nowPlaying}
+                  onOpenMovieDetail={goMovieDetail}
+                  onPickShowtime={goSeatSelection}
+                />
+              )}
 
-            {route.name === 'studios' && (
-              <StudiosPage
-                nowPlaying={nowPlaying}
-                onOpenMovieDetail={goMovieDetail}
-                onPickShowtime={goSeatSelection}
-              />
-            )}
-
-            {route.name === 'movie_detail' && (
-              <MovieDetailPage
-                movieId={route.movieId}
-                initialMovie={
-                  movieCache[route.movieId] ??
-                  nowPlaying.find((m) => m.id === route.movieId) ??
-                  upcoming.find((m) => m.id === route.movieId)
-                }
-                onBack={() => goHome('sedang-tayang')}
-                onPickShowtime={goSeatSelection}
-                onGoStudios={() => goStudios()}
-              />
-            )}
-
-            {route.name === 'seat_selection' && (
-              <SeatSelectionPage
-                movie={activeSeatMovie}
-                showtime={activeSeatShowtime}
-                onChangeShowtime={goSeatSelection}
-                onBackToDetail={() => {
-                  if (activeSeatMovie) {
-                    goMovieDetail(activeSeatMovie)
-                  } else {
-                    goHome('sedang-tayang')
-                  }
-                }}
-              />
-            )}
-          </motion.div>
-        </AnimatePresence>
+              {route.name === 'seat_selection' && (
+                <SeatSelectionPage
+                  movie={activeSeatMovie}
+                  showtime={activeSeatShowtime}
+                  onChangeShowtime={goSeatSelection}
+                  onBackToDetail={() => {
+                    if (activeSeatMovie) {
+                      goMovieDetail(activeSeatMovie)
+                    } else {
+                      goHome('sedang-tayang')
+                    }
+                  }}
+                />
+              )}
+            </motion.div>
+          </AnimatePresence>
+        )}
       </main>
 
       <footer className="border-t border-[#332b1c] bg-[#0e0c09]">

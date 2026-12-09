@@ -56,7 +56,7 @@ export function HomeVenueScheduleSection({
   return (
     <section
       aria-labelledby="heading-jadwal-lokasi"
-      className="mx-auto max-w-[1380px] border-t border-[#332b1c] px-5 py-14 md:px-10 md:py-20"
+      className="mx-auto max-w-[1380px] px-5 py-14 md:px-10 md:py-20"
     >
       <Reveal className="flex flex-col justify-between gap-4 pb-7 lg:flex-row lg:items-end">
         <div>

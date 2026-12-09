@@ -11,8 +11,10 @@ export type AppRoute =
 
 interface NavigationState {
   route: AppRoute
+  activeHeroMovieId: number | null
   movieCache: Record<number, TmdbMovieSummary>
   showtimeCache: Record<string, ShowtimeItem>
+  setActiveHeroMovieId: (movieId: number | null) => void
   cacheMovies: (movies: TmdbMovieSummary[]) => void
   cacheShowtime: (showtime: ShowtimeItem) => void
   goHome: (section?: 'sedang-tayang') => void
@@ -62,10 +64,12 @@ function pushPath(path: string) {
   }
 }
 
-export const useNavigationStore = create<NavigationState>((set) => ({
+export const useNavigationStore = create<NavigationState>((set, get) => ({
   route: parseRouteFromLocation(),
+  activeHeroMovieId: null,
   movieCache: {},
   showtimeCache: {},
+  setActiveHeroMovieId: (activeHeroMovieId) => set({ activeHeroMovieId }),
   cacheMovies: (movies) =>
     set((state) => {
       const next = { ...state.movieCache }
@@ -77,6 +81,7 @@ export const useNavigationStore = create<NavigationState>((set) => ({
       showtimeCache: { ...state.showtimeCache, [showtime.id]: showtime },
     })),
   goHome: (section) => {
+    const alreadyHome = get().route.name === 'home'
     pushPath(section ? `/#${section}` : '/')
     set({ route: { name: 'home', section } })
     if (section) {
@@ -86,7 +91,7 @@ export const useNavigationStore = create<NavigationState>((set) => ({
           ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       }, 60)
     } else {
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      window.scrollTo({ top: 0, behavior: alreadyHome ? 'smooth' : 'instant' })
     }
   },
   goUpcoming: () => {
@@ -102,6 +107,7 @@ export const useNavigationStore = create<NavigationState>((set) => ({
   goMovieDetail: (movie) => {
     pushPath(`/film/${movie.id}`)
     set((state) => ({
+      activeHeroMovieId: movie.id,
       movieCache: { ...state.movieCache, [movie.id]: movie },
       route: { name: 'movie_detail', movieId: movie.id },
     }))
