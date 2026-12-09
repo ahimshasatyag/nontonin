@@ -9,6 +9,7 @@ import { StickyNavbar } from '@/features/movies/components/StickyNavbar'
 import { HomePage } from '@/features/movies/pages/HomePage'
 import { MovieDetailPage } from '@/features/movies/pages/MovieDetailPage'
 import { UpcomingPage } from '@/features/movies/pages/UpcomingPage'
+import { PaymentPage } from '@/features/payment/pages/PaymentPage'
 import { smoothScrollToElement, useSmoothScroll } from '@/hooks/useSmoothScroll'
 import {
   getNowPlayingEnOverviews,
@@ -33,12 +34,14 @@ export function App() {
   const route = useNavigationStore((s) => s.route)
   const movieCache = useNavigationStore((s) => s.movieCache)
   const showtimeCache = useNavigationStore((s) => s.showtimeCache)
+  const paymentSession = useNavigationStore((s) => s.paymentSession)
   const cacheMovies = useNavigationStore((s) => s.cacheMovies)
   const goHome = useNavigationStore((s) => s.goHome)
   const goUpcoming = useNavigationStore((s) => s.goUpcoming)
   const goStudios = useNavigationStore((s) => s.goStudios)
   const goMovieDetail = useNavigationStore((s) => s.goMovieDetail)
   const goSeatSelection = useNavigationStore((s) => s.goSeatSelection)
+  const goPayment = useNavigationStore((s) => s.goPayment)
   const syncFromLocation = useNavigationStore((s) => s.syncFromLocation)
 
   useEffect(() => {
@@ -167,7 +170,9 @@ export function App() {
       ? `movie-${route.movieId}`
       : route.name === 'seat_selection'
         ? `seat-${route.movieId}-${route.showtimeId}`
-        : route.name
+        : route.name === 'payment'
+          ? `payment-${route.bookingId}`
+          : route.name
 
   const activeSeatMovie =
     route.name === 'seat_selection'
@@ -281,6 +286,29 @@ export function App() {
                       goHome('sedang-tayang')
                     }
                   }}
+                  onProceedToPayment={goPayment}
+                />
+              )}
+
+              {route.name === 'payment' && (
+                <PaymentPage
+                  session={
+                    paymentSession?.bookingId === route.bookingId
+                      ? paymentSession
+                      : null
+                  }
+                  bookingId={route.bookingId}
+                  onBackToSeats={() => {
+                    if (paymentSession?.movie && paymentSession?.showtime) {
+                      goSeatSelection(
+                        paymentSession.movie,
+                        paymentSession.showtime,
+                      )
+                    } else {
+                      goHome('sedang-tayang')
+                    }
+                  }}
+                  onGoHome={() => goHome('sedang-tayang')}
                 />
               )}
             </motion.div>

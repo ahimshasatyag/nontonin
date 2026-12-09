@@ -1,7 +1,37 @@
 import { create } from 'zustand'
 import { smoothScrollToElement, smoothScrollToTop } from '@/hooks/useSmoothScroll'
 import type { ShowtimeItem } from '@/types/cinema'
+import type { PaymentSessionContext } from '@/types/payment'
 import type { TmdbMovieSummary } from '@/types/tmdb'
+
+const PAYMENT_SESSION_KEY = 'nontonin:payment-session:v1'
+
+function readStoredPaymentSession(): PaymentSessionContext | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.sessionStorage.getItem(PAYMENT_SESSION_KEY)
+    if (!raw) return null
+    return JSON.parse(raw) as PaymentSessionContext
+  } catch {
+    return null
+  }
+}
+
+function writeStoredPaymentSession(session: PaymentSessionContext | null) {
+  if (typeof window === 'undefined') return
+  try {
+    if (!session) {
+      window.sessionStorage.removeItem(PAYMENT_SESSION_KEY)
+    } else {
+      window.sessionStorage.setItem(
+        PAYMENT_SESSION_KEY,
+        JSON.stringify(session),
+      )
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export type AppRoute =
   | { name: 'home'; section?: 'sedang-tayang' }
@@ -9,12 +39,14 @@ export type AppRoute =
   | { name: 'studios'; venueId?: string }
   | { name: 'movie_detail'; movieId: number }
   | { name: 'seat_selection'; movieId: number; showtimeId: string }
+  | { name: 'payment'; bookingId: string }
 
 interface NavigationState {
   route: AppRoute
   activeHeroMovieId: number | null
   movieCache: Record<number, TmdbMovieSummary>
   showtimeCache: Record<string, ShowtimeItem>
+  paymentSession: PaymentSessionContext | null
   setActiveHeroMovieId: (movieId: number | null) => void
   cacheMovies: (movies: TmdbMovieSummary[]) => void
   cacheShowtime: (showtime: ShowtimeItem) => void
@@ -23,6 +55,7 @@ interface NavigationState {
   goStudios: (venueId?: string) => void
   goMovieDetail: (movie: TmdbMovieSummary) => void
   goSeatSelection: (movie: TmdbMovieSummary, showtime: ShowtimeItem) => void
+  goPayment: (session: PaymentSessionContext) => void
   syncFromLocation: () => void
 }
 
@@ -56,6 +89,14 @@ function parseRouteFromLocation(): AppRoute {
     }
   }
 
+  const paymentMatch = pathname.match(/^\/pembayaran\/([^/]+)$/)
+  if (paymentMatch) {
+    return {
+      name: 'payment',
+      bookingId: decodeURIComponent(paymentMatch[1]),
+    }
+  }
+
   // Normalize legacy hash URL (/#sedang-tayang) to clean path (/sedang-tayang)
   if (hash === '#sedang-tayang') {
     window.history.replaceState({}, '', '/sedang-tayang')
@@ -76,6 +117,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
   activeHeroMovieId: null,
   movieCache: {},
   showtimeCache: {},
+  paymentSession: readStoredPaymentSession(),
   setActiveHeroMovieId: (activeHeroMovieId) => set({ activeHeroMovieId }),
   cacheMovies: (movies) =>
     set((state) => {
@@ -129,6 +171,15 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
         showtimeId: showtime.id,
       },
     }))
+    smoothScrollToTop(true)
+  },
+  goPayment: (session) => {
+    writeStoredPaymentSession(session)
+    pushPath(`/pembayaran/${encodeURIComponent(session.bookingId)}`)
+    set({
+      paymentSession: session,
+      route: { name: 'payment', bookingId: session.bookingId },
+    })
     smoothScrollToTop(true)
   },
   syncFromLocation: () => {

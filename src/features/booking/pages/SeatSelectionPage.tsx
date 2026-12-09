@@ -11,6 +11,7 @@ import { getTmdbImageUrl } from '@/lib/tmdb'
 import { useBookingStore } from '@/features/booking/store/useBookingStore'
 import { useCinemaStore } from '@/features/cinema-3d/store/useCinemaStore'
 import type { ShowtimeItem } from '@/types/cinema'
+import type { PaymentSessionContext } from '@/types/payment'
 import type { TmdbMovieSummary } from '@/types/tmdb'
 
 interface SeatSelectionPageProps {
@@ -18,6 +19,19 @@ interface SeatSelectionPageProps {
   showtime: ShowtimeItem | null
   onChangeShowtime: (movie: TmdbMovieSummary, showtime: ShowtimeItem) => void
   onBackToDetail: () => void
+  onProceedToPayment: (session: PaymentSessionContext) => void
+}
+
+function generateBookingUuid(): string {
+  if (
+    typeof crypto !== 'undefined' &&
+    typeof crypto.randomUUID === 'function'
+  ) {
+    return crypto.randomUUID()
+  }
+  return '00000000-0000-4000-8000-000000000000'.replace(/[0]/g, () =>
+    Math.floor(Math.random() * 16).toString(16),
+  )
 }
 
 function formatCountdown(totalSeconds: number): string {
@@ -31,6 +45,7 @@ export function SeatSelectionPage({
   showtime,
   onChangeShowtime,
   onBackToDetail,
+  onProceedToPayment,
 }: SeatSelectionPageProps) {
   const [lockSecondsLeft, setLockSecondsLeft] = useState<number>(0)
   const seats = useCinemaStore((s) => s.seats)
@@ -222,13 +237,43 @@ export function SeatSelectionPage({
               type="button"
               disabled={selectedSeats.length === 0 || lockSecondsLeft > 0}
               onClick={() => setLockSecondsLeft(600)}
-              className={`${BTN_AMBER} tabular inline-flex min-h-11 items-center justify-center px-6 py-2.5 text-xs font-bold uppercase tracking-[0.07em]`}
+              className={`${BTN_DARK} tabular inline-flex min-h-11 items-center justify-center px-5 py-2.5 text-xs font-bold uppercase tracking-[0.07em]`}
             >
               <span className="relative z-[1]">
                 {lockSecondsLeft > 0
                   ? `Terkunci ${formatCountdown(lockSecondsLeft)}`
                   : 'Kunci Kursi 10 Menit'}
               </span>
+            </button>
+            <button
+              type="button"
+              disabled={selectedSeats.length === 0}
+              onClick={() => {
+                const effectiveSeconds =
+                  lockSecondsLeft > 0 ? lockSecondsLeft : 600
+                if (lockSecondsLeft === 0) {
+                  setLockSecondsLeft(effectiveSeconds)
+                }
+                const bookingId = generateBookingUuid()
+                const bookingCode = `NTN-${bookingId.slice(0, 6).toUpperCase()}`
+                onProceedToPayment({
+                  bookingId,
+                  bookingCode,
+                  movie,
+                  showtime: activeShowtime,
+                  studio: activeStudio,
+                  seatIds: selectedSeats.map((s) => s.id),
+                  seatCodes: selectedSeats.map((s) => s.seatCode),
+                  seatDetails: selectedSeats,
+                  subtotalAmount: totalPrice,
+                  expiresAt: new Date(
+                    Date.now() + effectiveSeconds * 1000,
+                  ).toISOString(),
+                })
+              }}
+              className={`${BTN_AMBER} inline-flex min-h-11 items-center justify-center px-6 py-2.5 text-xs font-bold uppercase tracking-[0.07em]`}
+            >
+              <span className="relative z-[1]">Lanjut ke Pembayaran</span>
             </button>
           </div>
         </Reveal>

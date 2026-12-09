@@ -8,7 +8,10 @@ export const env = {
     import.meta.env.VITE_TMDB_READ_ACCESS_TOKEN?.trim() || '',
   tmdbApiKey: import.meta.env.VITE_TMDB_API_KEY?.trim() || '',
   supabaseUrl: import.meta.env.VITE_SUPABASE_URL?.trim() || '',
-  supabaseAnonKey: import.meta.env.VITE_SUPABASE_ANON_KEY?.trim() || '',
+  supabaseAnonKey:
+    import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() ||
+    import.meta.env.VITE_SUPABASE_ANON_KEY?.trim() ||
+    '',
 } as const
 
 export function hasTmdbCredentials(): boolean {

@@ -7,6 +7,7 @@ interface BookingState {
   selectedSeatIds: number[]
   initStatusMap: (statusMap: Record<number, SeatStatus>) => void
   toggleSeat: (seat: SeatItem) => void
+  markSeatsStatus: (seatIds: number[], status: SeatStatus) => void
   clearSelection: () => void
 }
 
@@ -31,6 +32,20 @@ export const useBookingStore = create<BookingState>()(
           }
           if (state.selectedSeatIds.length >= 6) return state
           return { selectedSeatIds: [...state.selectedSeatIds, seat.id] }
+        }),
+      markSeatsStatus: (seatIds, status) =>
+        set((state) => {
+          const nextMap = { ...state.seatStatusMap }
+          for (const id of seatIds) {
+            nextMap[id] = status
+          }
+          return {
+            seatStatusMap: nextMap,
+            selectedSeatIds:
+              status === 'BOOKED' || status === 'AVAILABLE'
+                ? state.selectedSeatIds.filter((id) => !seatIds.includes(id))
+                : state.selectedSeatIds,
+          }
         }),
       clearSelection: () => set({ selectedSeatIds: [] }),
     }),
