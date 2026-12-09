@@ -276,10 +276,10 @@ export function CinematicShowcaseHero({
           }}
         />
         <div
-          className="absolute inset-x-0 top-0 h-32"
+          className="absolute inset-x-0 top-0 h-28"
           style={{
             background:
-              'linear-gradient(180deg, rgba(12,10,8,0.86) 0%, rgba(12,10,8,0) 100%)',
+              'linear-gradient(180deg, rgba(12,10,8,0.40) 0%, rgba(12,10,8,0) 100%)',
           }}
         />
         <div

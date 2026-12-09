@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { EASE_EXIT, EASE_OUT_EXPO, Reveal } from '@/components/motion/Reveal'
 import { BootSplash } from '@/components/BootSplash'
+import { LoginModalDialog } from '@/features/auth/components/LoginModalDialog'
 import { buildShowtimesForMovie } from '@/features/booking/data/localSeed'
 import { SeatSelectionPage } from '@/features/booking/pages/SeatSelectionPage'
 import { StudiosPage } from '@/features/booking/pages/StudiosPage'
@@ -17,6 +18,7 @@ import {
   getUpcomingMovies,
 } from '@/lib/tmdb'
 import { type StudioFilter, useCatalogStore } from '@/features/movies/store/useCatalogStore'
+import { useAuthStore } from '@/stores/useAuthStore'
 import { useNavigationStore } from '@/stores/useNavigationStore'
 import type { TmdbMovieSummary } from '@/types/tmdb'
 
@@ -28,8 +30,16 @@ export function App() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [bootProgress, setBootProgress] = useState(8)
   const [bootDone, setBootDone] = useState(false)
+  const [loginModalOpen, setLoginModalOpen] = useState(false)
   const bootStartedAtRef = useRef<number>(Date.now())
   const reduced = useReducedMotion()
+
+  const authUser = useAuthStore((s) => s.user)
+  const hydrateAuth = useAuthStore((s) => s.hydrate)
+
+  useEffect(() => {
+    void hydrateAuth()
+  }, [hydrateAuth])
 
   const route = useNavigationStore((s) => s.route)
   const movieCache = useNavigationStore((s) => s.movieCache)
@@ -79,15 +89,13 @@ export function App() {
           getNowPlayingEnOverviews(signal)
             .then((enMap) => {
               if (signal?.aborted) return
-              setNowPlaying((prev) => {
-                const merged = prev.map((m) =>
-                  m.overview?.trim()
-                    ? m
-                    : { ...m, overview: enMap.get(m.id) ?? m.overview },
-                )
-                cacheMovies(merged)
-                return merged
-              })
+              const merged = playingList.map((m) =>
+                m.overview?.trim()
+                  ? m
+                  : { ...m, overview: enMap.get(m.id) ?? m.overview },
+              )
+              setNowPlaying(merged)
+              cacheMovies(merged)
             })
             .catch(() => {
               // Optional fallback only
@@ -201,12 +209,20 @@ export function App() {
         isLoading={isLoading}
         catalogQuery={catalogQuery}
         catalogStudio={catalogStudio}
+        authUser={authUser}
+        isLoginOpen={loginModalOpen}
+        onOpenLogin={() => setLoginModalOpen(true)}
         onGoHome={goHome}
         onGoUpcoming={goUpcoming}
         onGoStudios={() => goStudios()}
         onOpenMovieDetail={goMovieDetail}
         onPickShowtime={goSeatSelection}
         onApplyCatalogFilter={handleApplyCatalogFilter}
+      />
+
+      <LoginModalDialog
+        isOpen={loginModalOpen}
+        onClose={() => setLoginModalOpen(false)}
       />
 
       <main className="flex-1">

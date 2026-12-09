@@ -13,6 +13,7 @@ type StatusFilter = 'ALL' | 'NOW_PLAYING' | 'UPCOMING'
 
 interface NavbarSearchDropdownProps {
   isOpen: boolean
+  scrolled?: boolean
   query: string
   onQueryChange: (value: string) => void
   onClose: () => void
@@ -44,6 +45,7 @@ function formatShortDate(isoDate: string): string {
 
 export function NavbarSearchDropdown({
   isOpen,
+  scrolled = false,
   query,
   onQueryChange,
   onClose,
@@ -175,7 +177,11 @@ export function NavbarSearchDropdown({
                 }
           }
           transition={{ duration: reduced ? 0.08 : 0.18, ease: EASE_OUT_EXPO }}
-          className="on-dark absolute inset-x-4 top-full z-50 mt-1.5 border border-[#4a3c22] bg-[#12100c] text-[#f4efe4] shadow-[0_18px_40px_rgba(0,0,0,0.52)] md:inset-x-auto md:right-10 md:w-[460px]"
+          className={`on-dark absolute top-full z-50 border bg-[#12100c] text-[#f4efe4] shadow-[0_18px_40px_rgba(0,0,0,0.52)] ${
+            scrolled
+              ? 'inset-x-0 mt-2.5 overflow-hidden rounded-2xl border-[#fff6c4]/22'
+              : 'inset-x-4 mt-1.5 border-[#4a3c22] md:inset-x-auto md:right-10 md:w-[460px]'
+          }`}
         >
           {/* Responsive Filter Toolbar (stacked cleanly on mobile, single row on sm+) */}
           <div className="flex flex-col gap-2 border-b border-[#2d2518] bg-[#181510] px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2.5">

@@ -1,0 +1,287 @@
+import { create } from 'zustand'
+import { getSupabaseClient, hasSupabaseCredentials } from '@/lib/supabase'
+
+const LOCAL_AUTH_STORAGE_KEY = 'nontonin:local-auth-user:v1'
+const LOCAL_ACCOUNTS_STORAGE_KEY = 'nontonin:local-auth-accounts:v1'
+
+export interface AuthUser {
+  id: string
+  email: string
+  displayName: string
+  source: 'supabase' | 'local'
+}
+
+interface LocalAccountRecord {
+  id: string
+  email: string
+  displayName: string
+  password: string
+}
+
+interface SignUpResult {
+  user: AuthUser | null
+  needsConfirmation: boolean
+}
+
+interface AuthState {
+  user: AuthUser | null
+  isHydrated: boolean
+  supabaseConfigured: boolean
+  hydrate: () => Promise<void>
+  signIn: (email: string, password: string) => Promise<AuthUser>
+  signUp: (
+    displayName: string,
+    email: string,
+    password: string,
+  ) => Promise<SignUpResult>
+  signOut: () => Promise<void>
+}
+
+function deriveDisplayName(email: string, metadataName?: unknown): string {
+  if (typeof metadataName === 'string' && metadataName.trim().length > 0) {
+    return metadataName.trim()
+  }
+  const localPart = email.split('@')[0]?.trim() || 'Pengguna'
+  return localPart
+    .split(/[._-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ')
+}
+
+function readLocalUser(): AuthUser | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.localStorage.getItem(LOCAL_AUTH_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<AuthUser>
+    if (!parsed.id || !parsed.email) return null
+    return {
+      id: parsed.id,
+      email: parsed.email,
+      displayName: parsed.displayName || deriveDisplayName(parsed.email),
+      source: 'local',
+    }
+  } catch {
+    return null
+  }
+}
+
+function writeLocalUser(user: AuthUser | null) {
+  if (typeof window === 'undefined') return
+  try {
+    if (!user) {
+      window.localStorage.removeItem(LOCAL_AUTH_STORAGE_KEY)
+    } else {
+      window.localStorage.setItem(LOCAL_AUTH_STORAGE_KEY, JSON.stringify(user))
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function readLocalAccounts(): LocalAccountRecord[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.localStorage.getItem(LOCAL_ACCOUNTS_STORAGE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? (parsed as LocalAccountRecord[]) : []
+  } catch {
+    return []
+  }
+}
+
+function writeLocalAccounts(accounts: LocalAccountRecord[]) {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(
+      LOCAL_ACCOUNTS_STORAGE_KEY,
+      JSON.stringify(accounts),
+    )
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+let authSubscriptionInitialized = false
+
+export const useAuthStore = create<AuthState>((set) => ({
+  user: hasSupabaseCredentials() ? null : readLocalUser(),
+  isHydrated: !hasSupabaseCredentials(),
+  supabaseConfigured: hasSupabaseCredentials(),
+
+  hydrate: async () => {
+    const supabase = getSupabaseClient()
+    if (!supabase) {
+      set({
+        user: readLocalUser(),
+        isHydrated: true,
+        supabaseConfigured: false,
+      })
+      return
+    }
+
+    if (!authSubscriptionInitialized) {
+      authSubscriptionInitialized = true
+      supabase.auth.onAuthStateChange((_event, session) => {
+        if (session?.user?.email) {
+          set({
+            user: {
+              id: session.user.id,
+              email: session.user.email,
+              displayName: deriveDisplayName(
+                session.user.email,
+                session.user.user_metadata?.full_name,
+              ),
+              source: 'supabase',
+            },
+            isHydrated: true,
+            supabaseConfigured: true,
+          })
+        } else {
+          set({ user: null, isHydrated: true, supabaseConfigured: true })
+        }
+      })
+    }
+
+    try {
+      const { data } = await supabase.auth.getUser()
+      if (data.user?.email) {
+        set({
+          user: {
+            id: data.user.id,
+            email: data.user.email,
+            displayName: deriveDisplayName(
+              data.user.email,
+              data.user.user_metadata?.full_name,
+            ),
+            source: 'supabase',
+          },
+          isHydrated: true,
+          supabaseConfigured: true,
+        })
+      } else {
+        set({ user: null, isHydrated: true, supabaseConfigured: true })
+      }
+    } catch {
+      set({ isHydrated: true, supabaseConfigured: true })
+    }
+  },
+
+  signIn: async (email, password) => {
+    const normalizedEmail = email.trim().toLowerCase()
+    const supabase = getSupabaseClient()
+
+    if (supabase) {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: normalizedEmail,
+        password,
+      })
+      if (error || !data.user) {
+        throw new Error(
+          error?.message || 'Email atau kata sandi tidak sesuai.',
+        )
+      }
+      const nextUser: AuthUser = {
+        id: data.user.id,
+        email: data.user.email ?? normalizedEmail,
+        displayName: deriveDisplayName(
+          data.user.email ?? normalizedEmail,
+          data.user.user_metadata?.full_name,
+        ),
+        source: 'supabase',
+      }
+      set({ user: nextUser, isHydrated: true })
+      return nextUser
+    }
+
+    const accounts = readLocalAccounts()
+    const existing = accounts.find((acc) => acc.email === normalizedEmail)
+    if (existing && existing.password !== password) {
+      throw new Error('Kata sandi tidak sesuai dengan akun lokal tersimpan.')
+    }
+
+    const nextUser: AuthUser = existing
+      ? {
+          id: existing.id,
+          email: existing.email,
+          displayName: existing.displayName,
+          source: 'local',
+        }
+      : {
+          id: `local-${Date.now()}`,
+          email: normalizedEmail,
+          displayName: deriveDisplayName(normalizedEmail),
+          source: 'local',
+        }
+
+    writeLocalUser(nextUser)
+    set({ user: nextUser, isHydrated: true })
+    return nextUser
+  },
+
+  signUp: async (displayName, email, password) => {
+    const normalizedEmail = email.trim().toLowerCase()
+    const cleanName = displayName.trim() || deriveDisplayName(normalizedEmail)
+    const supabase = getSupabaseClient()
+
+    if (supabase) {
+      const { data, error } = await supabase.auth.signUp({
+        email: normalizedEmail,
+        password,
+        options: {
+          data: {
+            full_name: cleanName,
+          },
+        },
+      })
+      if (error) {
+        throw new Error(error.message || 'Pendaftaran akun gagal diproses.')
+      }
+      if (data.session && data.user) {
+        const nextUser: AuthUser = {
+          id: data.user.id,
+          email: data.user.email ?? normalizedEmail,
+          displayName: cleanName,
+          source: 'supabase',
+        }
+        set({ user: nextUser, isHydrated: true })
+        return { user: nextUser, needsConfirmation: false }
+      }
+      return { user: null, needsConfirmation: true }
+    }
+
+    const accounts = readLocalAccounts()
+    if (accounts.some((acc) => acc.email === normalizedEmail)) {
+      throw new Error('Email ini sudah terdaftar di sesi lokal browser. Silakan masuk.')
+    }
+
+    const created: LocalAccountRecord = {
+      id: `local-${Date.now()}`,
+      email: normalizedEmail,
+      displayName: cleanName,
+      password,
+    }
+    writeLocalAccounts([...accounts, created])
+
+    const nextUser: AuthUser = {
+      id: created.id,
+      email: created.email,
+      displayName: created.displayName,
+      source: 'local',
+    }
+    writeLocalUser(nextUser)
+    set({ user: nextUser, isHydrated: true })
+    return { user: nextUser, needsConfirmation: false }
+  },
+
+  signOut: async () => {
+    const supabase = getSupabaseClient()
+    if (supabase) {
+      await supabase.auth.signOut()
+    }
+    writeLocalUser(null)
+    set({ user: null })
+  },
+}))
