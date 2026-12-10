@@ -7,7 +7,7 @@ import {
   CINEMA_VENUES,
   formatRupiah,
   getStudioById,
-} from '@/features/booking/data/localSeed'
+} from '@/features/cinema-3d/data/localSeed'
 import { getTmdbImageUrl } from '@/lib/tmdb'
 import type { ShowtimeItem } from '@/types/cinema'
 import type { TmdbMovieSummary } from '@/types/tmdb'
@@ -91,7 +91,7 @@ export function HomeVenueScheduleSection({
           <p className="mt-2.5 max-w-[62ch] text-sm text-[#c2b8a3]">
             Pilih kota dan cabang bioskop Nontonin untuk memeriksa jam tayang
             hari ini serta membuka pratinjau kursi 3D langsung dari studio yang
-            tersedia (jadwal simulasi lokal).
+            tersedia.
           </p>
         </div>
 

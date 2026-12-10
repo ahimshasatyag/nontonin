@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { EASE_EXIT, EASE_OUT_EXPO } from '@/components/motion/Reveal'
 import { SearchableDropdown } from '@/components/SearchableDropdown'
 import { BTN_DARK } from '@/components/ui/buttonStyles'
-import { buildShowtimesForMovie } from '@/features/booking/data/localSeed'
+import { buildShowtimesForMovie } from '@/features/cinema-3d/data/localSeed'
 import { getTmdbImageUrl } from '@/lib/tmdb'
 import type { StudioFilter } from '@/features/movies/store/useCatalogStore'
 import type { ShowtimeItem } from '@/types/cinema'
@@ -59,10 +59,14 @@ export function NavbarSearchDropdown({
 }: NavbarSearchDropdownProps) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL')
   const [studioFilter, setStudioFilter] = useState<StudioFilter>(initialStudio)
+  const [hoveredMovieId, setHoveredMovieId] = useState<number | null>(null)
   const reduced = useReducedMotion()
 
   useEffect(() => {
-    if (!isOpen) return
+    if (!isOpen) {
+      setHoveredMovieId(null)
+      return
+    }
     setStudioFilter(initialStudio)
     setStatusFilter(initialStudio === 'ALL' ? 'ALL' : 'NOW_PLAYING')
   }, [isOpen, initialStudio])
@@ -165,57 +169,90 @@ export function NavbarSearchDropdown({
           id="navbar-search-dropdown"
           role="region"
           aria-label="Filter dan hasil pencarian film"
-          initial={reduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
-          animate={{ opacity: 1, y: 0 }}
+          initial={reduced ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={
             reduced
               ? { opacity: 0, transition: { duration: 0.08 } }
               : {
                   opacity: 0,
-                  y: -4,
+                  y: -6,
+                  scale: 0.98,
                   transition: { duration: 0.14, ease: EASE_EXIT },
                 }
           }
-          transition={{ duration: reduced ? 0.08 : 0.18, ease: EASE_OUT_EXPO }}
-          className={`on-dark absolute top-full z-50 border bg-[#12100c] text-[#f4efe4] shadow-[0_18px_40px_rgba(0,0,0,0.52)] ${
+          transition={{ duration: reduced ? 0.08 : 0.2, ease: EASE_OUT_EXPO }}
+          className={`on-dark absolute top-full z-50 rounded-2xl border border-[#fff6c4]/22 bg-[#15120c]/74 text-[#f4efe4] shadow-[0_26px_64px_rgba(0,0,0,0.72),0_0_0_1px_rgba(255,194,74,0.12),inset_0_1.5px_0_rgba(255,246,196,0.32),inset_0_-1px_0_rgba(255,194,74,0.12)] backdrop-blur-2xl backdrop-saturate-150 ${
             scrolled
-              ? 'inset-x-0 mt-2.5 overflow-hidden rounded-2xl border-[#fff6c4]/22'
-              : 'inset-x-4 mt-1.5 border-[#4a3c22] md:inset-x-auto md:right-10 md:w-[460px]'
+              ? 'inset-x-0 mt-2.5'
+              : 'inset-x-4 mt-2 md:inset-x-auto md:right-10 md:w-[468px]'
           }`}
         >
+          {/* Clipped liquid glass specular sheen */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl"
+          >
+            <div
+              className="absolute inset-0"
+              style={{
+                background:
+                  'radial-gradient(ellipse 82% 40% at 50% 0%, rgba(255, 226, 140, 0.16) 0%, rgba(255, 194, 74, 0.04) 48%, rgba(255, 194, 74, 0) 80%), linear-gradient(155deg, rgba(255, 246, 196, 0.1) 0%, rgba(255, 246, 196, 0.02) 38%, rgba(0, 0, 0, 0.18) 100%)',
+              }}
+            />
+          </div>
+
           {/* Responsive Filter Toolbar (stacked cleanly on mobile, single row on sm+) */}
-          <div className="flex flex-col gap-2 border-b border-[#2d2518] bg-[#181510] px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2.5">
+          <div className="relative z-20 flex flex-col gap-2 rounded-t-2xl border-b border-[#fff6c4]/12 bg-[#1c1710]/45 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2.5">
             <div
               role="group"
               aria-label="Filter status film"
-              className="grid w-full grid-cols-3 border border-[#332b1c] bg-[#12100c] sm:inline-flex sm:w-auto"
+              className="grid w-full grid-cols-3 gap-1 rounded-xl border border-[#fff6c4]/14 bg-[#0d0b08]/68 p-1 shadow-[inset_0_1px_2px_rgba(0,0,0,0.55)] sm:inline-flex sm:w-auto"
             >
               {STATUS_TABS.map((tab) => {
                 const active = statusFilter === tab.value
                 return (
-                  <button
+                  <motion.button
                     key={tab.value}
                     type="button"
                     aria-pressed={active}
+                    whileTap={reduced ? undefined : { scale: 0.95 }}
                     onClick={() => {
                       setStatusFilter(tab.value)
                       if (tab.value === 'UPCOMING') {
                         setStudioFilter('ALL')
                       }
                     }}
-                    className={`min-h-9 px-3 text-[11px] font-bold uppercase tracking-[0.06em] transition-colors sm:min-h-8 ${
+                    className={`relative min-h-9 rounded-lg px-3 text-[11px] font-bold uppercase tracking-[0.06em] transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#ffc24a] sm:min-h-8 ${
                       active
-                        ? 'bg-[#ffc24a] text-[#0b0b0b]'
+                        ? 'text-[#ffd55a]'
                         : 'text-[#c2b8a3] hover:text-[#f4efe4]'
                     }`}
                   >
-                    {tab.label}
-                  </button>
+                    {active && (
+                      <motion.span
+                        layoutId="navbar-search-status-glass"
+                        aria-hidden="true"
+                        transition={
+                          reduced
+                            ? { duration: 0.01 }
+                            : {
+                                type: 'spring',
+                                stiffness: 430,
+                                damping: 32,
+                                mass: 0.72,
+                              }
+                        }
+                        className="pointer-events-none absolute inset-0 rounded-lg border border-[#fff2b8]/30 bg-gradient-to-b from-[#fff2b8]/20 via-[#ffc24a]/14 to-[#ffc24a]/6 shadow-[inset_0_1px_0_rgba(255,246,196,0.42),inset_0_-1px_0_rgba(255,194,74,0.16),0_6px_16px_rgba(0,0,0,0.34)]"
+                      />
+                    )}
+                    <span className="relative z-[1]">{tab.label}</span>
+                  </motion.button>
                 )
               })}
             </div>
 
-            <div className="relative w-full sm:w-[164px]">
+            <div className="relative w-full sm:w-[168px]">
               <label htmlFor="navbar-filter-studio" className="sr-only">
                 Filter kelas studio
               </label>
@@ -251,13 +288,16 @@ export function NavbarSearchDropdown({
           </div>
 
           {/* Scrollable Live Results */}
-          <div data-lenis-prevent className="max-h-[320px] overflow-y-auto">
+          <div
+            data-lenis-prevent
+            className="relative z-10 max-h-[320px] overflow-y-auto p-1.5"
+          >
             {isLoading && indexedMovies.length === 0 ? (
               <div className="px-4 py-6 text-center text-xs text-[#c2b8a3]">
                 Mengambil daftar film dari TMDB Indonesia...
               </div>
             ) : filteredResults.length === 0 ? (
-              <div className="px-4 py-5">
+              <div className="px-3.5 py-5">
                 <p className="font-display text-xl font-bold uppercase text-[#f4efe4]">
                   Tidak Ada Film yang Cocok
                 </p>
@@ -269,13 +309,16 @@ export function NavbarSearchDropdown({
                 <button
                   type="button"
                   onClick={handleReset}
-                  className="mt-3 inline-flex min-h-8 items-center bg-[#ffc24a] px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.06em] text-[#0b0b0b] hover:bg-[#ffd55a]"
+                  className="mt-3 inline-flex min-h-8 items-center rounded-lg bg-[#ffc24a] px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.06em] text-[#0b0b0b] transition-colors hover:bg-[#ffd55a] active:scale-95"
                 >
                   Reset Filter
                 </button>
               </div>
             ) : (
-              <ul className="divide-y divide-[#241e14]">
+              <ul
+                className="space-y-0.5"
+                onMouseLeave={() => setHoveredMovieId(null)}
+              >
                 {filteredResults.slice(0, 8).map((entry) => {
                   const thumb = getTmdbImageUrl(entry.movie.poster_path, 'w342')
                   const matchingSlot =
@@ -284,21 +327,42 @@ export function NavbarSearchDropdown({
                       : entry.showtimes.find(
                           (s) => s.studioType === studioFilter,
                         ) ?? entry.showtimes[0]
+                  const isHovered = hoveredMovieId === entry.movie.id
 
                   return (
                     <li
                       key={entry.movie.id}
-                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-[#1b1812]"
+                      onMouseEnter={() => setHoveredMovieId(entry.movie.id)}
+                      className="relative flex items-center justify-between gap-3 rounded-xl px-2.5 py-2"
                     >
+                      {isHovered && (
+                        <motion.span
+                          layoutId="navbar-search-row-glass"
+                          aria-hidden="true"
+                          transition={
+                            reduced
+                              ? { duration: 0.01 }
+                              : {
+                                  type: 'spring',
+                                  stiffness: 420,
+                                  damping: 34,
+                                  mass: 0.72,
+                                }
+                          }
+                          className="pointer-events-none absolute inset-0 rounded-xl border border-[#fff2b8]/22 bg-gradient-to-b from-[#fff2b8]/14 via-[#ffc24a]/8 to-[#ffc24a]/3 shadow-[inset_0_1px_0_rgba(255,246,196,0.34),0_6px_18px_rgba(0,0,0,0.28)]"
+                        />
+                      )}
+
                       <button
                         type="button"
+                        onFocus={() => setHoveredMovieId(entry.movie.id)}
                         onClick={() => {
                           onOpenMovieDetail(entry.movie)
                           onClose()
                         }}
-                        className="group flex min-w-0 flex-1 items-center gap-3 text-left"
+                        className="group relative z-[1] flex min-w-0 flex-1 items-center gap-3 text-left"
                       >
-                        <div className="aspect-[2/3] w-[38px] shrink-0 overflow-hidden border border-[#332b1c] bg-[#1b1812]">
+                        <div className="aspect-[2/3] w-[38px] shrink-0 overflow-hidden rounded-md border border-[#fff6c4]/18 bg-[#1b1812]">
                           {thumb ? (
                             <img
                               src={thumb}
@@ -316,7 +380,13 @@ export function NavbarSearchDropdown({
                         </div>
 
                         <div className="min-w-0 flex-1">
-                          <div className="truncate font-display text-lg font-bold uppercase leading-tight text-[#f4efe4] group-hover:text-[#ffc24a]">
+                          <div
+                            className={`truncate font-display text-lg font-bold uppercase leading-tight transition-colors duration-200 ${
+                              isHovered
+                                ? 'text-[#ffd55a]'
+                                : 'text-[#f4efe4] group-hover:text-[#ffd55a]'
+                            }`}
+                          >
                             {entry.movie.title}
                           </div>
                           <div className="tabular mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-[#c2b8a3]">
@@ -340,7 +410,7 @@ export function NavbarSearchDropdown({
                         </div>
                       </button>
 
-                      <div className="shrink-0">
+                      <div className="relative z-[1] shrink-0">
                         {matchingSlot ? (
                           <button
                             type="button"
@@ -348,7 +418,7 @@ export function NavbarSearchDropdown({
                               onPickShowtime(entry.movie, matchingSlot)
                               onClose()
                             }}
-                            className="tabular min-h-8 bg-[#ffc24a] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.05em] text-[#0b0b0b] transition-colors hover:bg-[#ffd55a]"
+                            className="tabular min-h-8 rounded-lg bg-[#ffc24a] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.05em] text-[#0b0b0b] shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] transition-all duration-200 hover:bg-[#ffd55a] active:scale-95"
                           >
                             {matchingSlot.timeLabel}
                           </button>
@@ -359,7 +429,7 @@ export function NavbarSearchDropdown({
                               onOpenMovieDetail(entry.movie)
                               onClose()
                             }}
-                            className={`${BTN_DARK} inline-flex min-h-8 items-center justify-center border-[#3b311f] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.05em]`}
+                            className={`${BTN_DARK} inline-flex min-h-8 items-center justify-center rounded-lg border-[#fff6c4]/22 bg-[#16120c]/70 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.05em]`}
                           >
                             <span className="relative z-[1]">Detail</span>
                           </button>
@@ -372,8 +442,8 @@ export function NavbarSearchDropdown({
             )}
           </div>
 
-          {/* Unified Compact Footer */}
-          <div className="flex items-center justify-between gap-2 border-t border-[#2d2518] bg-[#181510] px-3.5 py-2">
+          {/* Unified Compact Liquid Glass Footer */}
+          <div className="relative z-[1] flex items-center justify-between gap-2 rounded-b-2xl border-t border-[#fff6c4]/12 bg-[#1c1710]/45 px-3.5 py-2.5">
             <div className="flex items-center gap-3">
               <span className="tabular text-[11px] font-semibold text-[#c2b8a3]">
                 {isLoading
@@ -399,7 +469,7 @@ export function NavbarSearchDropdown({
                     onApplyCatalogFilter(query, studioFilter)
                     onClose()
                   }}
-                  className="min-h-7 border border-[#4a3c22] bg-[#12100c] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.06em] text-[#ffd55a] transition-colors hover:border-[#ffc24a] hover:bg-[#ffc24a] hover:text-[#0b0b0b]"
+                  className="min-h-7 rounded-lg border border-[#fff2b8]/26 bg-gradient-to-b from-[#fff2b8]/14 to-[#ffc24a]/6 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.06em] text-[#ffd55a] shadow-[inset_0_1px_0_rgba(255,246,196,0.3)] transition-all duration-200 hover:border-[#ffc24a] hover:bg-[#ffc24a] hover:text-[#0b0b0b] active:scale-95"
                 >
                   Buka di Katalog
                 </button>

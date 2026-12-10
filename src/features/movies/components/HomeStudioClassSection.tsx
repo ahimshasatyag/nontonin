@@ -4,7 +4,7 @@ import {
   formatRupiah,
   getStudioSeats,
   LOCAL_STUDIOS,
-} from '@/features/booking/data/localSeed'
+} from '@/features/cinema-3d/data/localSeed'
 import type { StudioType } from '@/types/cinema'
 
 interface HomeStudioClassSectionProps {

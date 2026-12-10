@@ -5,10 +5,10 @@ import {
   buildShowtimesForMovie,
   formatRupiah,
   getStudioById,
-} from '@/features/booking/data/localSeed'
+} from '@/features/cinema-3d/data/localSeed'
 import { CinemaPovDemo } from '@/features/cinema-3d/components/CinemaPovDemo'
 import { getTmdbImageUrl } from '@/lib/tmdb'
-import { useBookingStore } from '@/features/booking/store/useBookingStore'
+import { useBookingStore } from '@/features/cinema-3d/store/useBookingStore'
 import { useCinemaStore } from '@/features/cinema-3d/store/useCinemaStore'
 import type { ShowtimeItem } from '@/types/cinema'
 import type { PaymentSessionContext } from '@/types/payment'
@@ -159,8 +159,8 @@ export function SeatSelectionPage({
                     type="button"
                     onClick={() => onChangeShowtime(movie, slot)}
                     className={`tabular min-h-9 border px-2.5 py-1 text-xs font-bold transition-colors ${isCurrent
-                        ? 'border-[#ffc24a] bg-[#ffc24a] text-[#0b0b0b]'
-                        : 'border-[#3b311f] bg-[#12100c] text-[#f4efe4] hover:border-[#ffc24a]'
+                      ? 'border-[#ffc24a] bg-[#ffc24a] text-[#0b0b0b]'
+                      : 'border-[#3b311f] bg-[#12100c] text-[#f4efe4] hover:border-[#ffc24a]'
                       }`}
                   >
                     {slot.timeLabel} · {slot.studioType}
@@ -174,7 +174,10 @@ export function SeatSelectionPage({
         <Reveal delay={0.06} y={24}>
           <CinemaPovDemo
             studioId={activeShowtime?.studioId}
+            movieId={movie?.id}
             movieTitle={movie?.title}
+            showtimeKey={activeShowtime?.id}
+            timeLabel={activeShowtime?.timeLabel}
             showtimeLabel={
               activeShowtime
                 ? `${activeShowtime.timeLabel} · ${activeShowtime.studioType}`
@@ -194,7 +197,7 @@ export function SeatSelectionPage({
         >
           <div className="space-y-1">
             <div className="text-xs font-bold uppercase tracking-[0.07em] text-[#e5a32b]">
-              Ringkasan Pemesanan (Simulasi Lokal)
+              Ringkasan Pemesanan
             </div>
             <p className="tabular text-sm text-[#f4efe4]">
               {selectedSeats.length > 0 ? (

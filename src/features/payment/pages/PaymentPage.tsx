@@ -1,28 +1,38 @@
-import { useEffect, useMemo, useState } from 'react'
-import { QRCodeSVG } from 'qrcode.react'
-import { ApertureReveal, Reveal } from '@/components/motion/Reveal'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  BTN_ACTIVE_GOLD,
+  AnimatePresence,
+  motion,
+  useAnimationControls,
+  useReducedMotion,
+} from 'motion/react'
+import { QRCodeSVG } from 'qrcode.react'
+import {
+  ApertureReveal,
+  EASE_EXIT,
+  EASE_OUT_EXPO,
+  Reveal,
+} from '@/components/motion/Reveal'
+import {
   BTN_AMBER,
   BTN_DARK,
   BTN_DARK_FILL,
 } from '@/components/ui/buttonStyles'
-import { formatRupiah } from '@/features/booking/data/localSeed'
-import { useBookingStore } from '@/features/booking/store/useBookingStore'
+import { formatRupiah } from '@/features/cinema-3d/data/localSeed'
+import { useBookingStore } from '@/features/cinema-3d/store/useBookingStore'
+import { ExitPaymentModal } from '@/features/payment/components/ExitPaymentModal'
+import { PaymentSuccessModal } from '@/features/payment/components/PaymentSuccessModal'
+import { PaymentTimeoutModal } from '@/features/payment/components/PaymentTimeoutModal'
 import {
   fetchActivePaymentFromSupabase,
   getChannelMeta,
-  getCurrentSupabaseUser,
   isSupabasePaymentMode,
   PAYMENT_CHANNELS,
   requestPaymentInstruction,
-  signInSupabaseEmail,
-  signOutSupabase,
-  signUpSupabaseEmail,
   subscribeToPaymentRealtime,
   syncPaymentStatusFromGateway,
 } from '@/features/payment/services/paymentService'
 import { getTmdbImageUrl } from '@/lib/tmdb'
+import { useAuthStore } from '@/stores/useAuthStore'
 import type {
   PaymentChannelCode,
   PaymentMethod,
@@ -35,7 +45,10 @@ interface PaymentPageProps {
   bookingId: string
   onBackToSeats: () => void
   onGoHome: () => void
+  onOpenLogin: () => void
 }
+
+type CreateButtonState = 'idle' | 'loading' | 'success' | 'error'
 
 function formatCountdown(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds))
@@ -62,33 +75,27 @@ function formatDateTimeId(iso: string | null): string {
   }).format(d)
 }
 
-function getMidtransSimulatorUrl(payment: PaymentRecord): string {
-  if (payment.payment_method === 'QRIS') {
-    return 'https://simulator.sandbox.midtrans.com/v2/qris/index'
-  }
-  switch (payment.va_bank_code ?? payment.channel_code) {
-    case 'BCA':
-      return 'https://simulator.sandbox.midtrans.com/bca/va/index'
-    case 'BNI':
-      return 'https://simulator.sandbox.midtrans.com/bni/va/index'
-    case 'BRI':
-      return 'https://simulator.sandbox.midtrans.com/bri/va/index'
-    case 'MANDIRI':
-      return 'https://simulator.sandbox.midtrans.com/mandiri/bill/index'
-    case 'PERMATA':
-      return 'https://simulator.sandbox.midtrans.com/permata/va/index'
-    default:
-      return 'https://simulator.sandbox.midtrans.com/'
-  }
-}
-
 export function PaymentPage({
   session,
   bookingId,
   onBackToSeats,
   onGoHome,
+  onOpenLogin,
 }: PaymentPageProps) {
+  const reduced = Boolean(useReducedMotion())
+  const authUser = useAuthStore((s) => s.user)
   const markSeatsStatus = useBookingStore((s) => s.markSeatsStatus)
+  const recordBookedSeats = useBookingStore((s) => s.recordBookedSeats)
+
+  const markSessionSeatsBooked = useCallback(() => {
+    if (!session) return
+    if (session.seatIds.length > 0) {
+      markSeatsStatus(session.seatIds, 'BOOKED')
+    }
+    if (session.showtime?.id && session.seatCodes.length > 0) {
+      recordBookedSeats(session.showtime.id, session.seatCodes)
+    }
+  }, [session, markSeatsStatus, recordBookedSeats])
 
   const [selectedMethod, setSelectedMethod] = useState<PaymentMethod>('QRIS')
   const [selectedChannel, setSelectedChannel] =
@@ -97,21 +104,18 @@ export function PaymentPage({
   const [paymentMode, setPaymentMode] = useState<'SUPABASE' | 'LOCAL_SIMULATION'>(
     () => (isSupabasePaymentMode() ? 'SUPABASE' : 'LOCAL_SIMULATION'),
   )
-  const [authUser, setAuthUser] = useState<{
-    id: string
-    email: string | null
-  } | null>(null)
-  const [authEmail, setAuthEmail] = useState('demo@nontonin.id')
-  const [authPassword, setAuthPassword] = useState('Nontonin123!')
-  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin')
-  const [authLoading, setAuthLoading] = useState(false)
-  const [authMessage, setAuthMessage] = useState<string | null>(null)
   const [isInitializing, setIsInitializing] = useState(true)
-  const [isCreating, setIsCreating] = useState(false)
+  const [createState, setCreateState] = useState<CreateButtonState>('idle')
+  const [confirmExitOpen, setConfirmExitOpen] = useState(false)
+  const [timeoutModalOpen, setTimeoutModalOpen] = useState(false)
+  const [successModalOpen, setSuccessModalOpen] = useState(false)
   const [isCheckingStatus, setIsCheckingStatus] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const [realtimeConnected, setRealtimeConnected] = useState(false)
   const [copiedField, setCopiedField] = useState<string | null>(null)
+  const createButtonShakeControls = useAnimationControls()
+  const createFeedbackTimerRef = useRef<number | null>(null)
+  const successModalTimerRef = useRef<number | null>(null)
+  const hasShownSuccessModalRef = useRef(false)
   const [remainingSeconds, setRemainingSeconds] = useState<number>(() => {
     if (!session?.expiresAt) return 600
     return Math.max(
@@ -130,15 +134,50 @@ export function PaymentPage({
     [payment?.channel_code, selectedChannel],
   )
 
-  // 1. Cek sesi Supabase Auth & apakah sudah ada instruksi pembayaran aktif (PENDING/SETTLED)
+  const triggerSettledSuccessModal = useCallback(
+    (settledPayment: PaymentRecord) => {
+      markSessionSeatsBooked()
+      setConfirmExitOpen(false)
+      setTimeoutModalOpen(false)
+      if (hasShownSuccessModalRef.current) {
+        setPayment(settledPayment)
+        return
+      }
+      hasShownSuccessModalRef.current = true
+      setSuccessModalOpen(true)
+      if (successModalTimerRef.current !== null) {
+        window.clearTimeout(successModalTimerRef.current)
+      }
+      successModalTimerRef.current = window.setTimeout(
+        () => {
+          setPayment(settledPayment)
+          setSuccessModalOpen(false)
+          successModalTimerRef.current = null
+        },
+        reduced ? 900 : 2400,
+      )
+    },
+    [markSessionSeatsBooked, reduced],
+  )
+
+  useEffect(() => {
+    return () => {
+      if (successModalTimerRef.current !== null) {
+        window.clearTimeout(successModalTimerRef.current)
+        successModalTimerRef.current = null
+      }
+    }
+  }, [])
+
+  // 1. Cek apakah sudah ada instruksi pembayaran aktif (PENDING/SETTLED) milik user di Supabase
   useEffect(() => {
     let active = true
     const loadExisting = async () => {
       setIsInitializing(true)
       try {
-        const user = await getCurrentSupabaseUser()
-        if (!active) return
-        setAuthUser(user)
+        if (!authUser) {
+          return
+        }
         const existing =
           await fetchActivePaymentFromSupabase(effectiveBookingId)
         if (!active) return
@@ -147,8 +186,9 @@ export function PaymentPage({
           setPaymentMode('SUPABASE')
           setSelectedMethod(existing.payment_method)
           setSelectedChannel(existing.channel_code)
-          if (existing.status === 'SETTLED' && session?.seatIds.length) {
-            markSeatsStatus(session.seatIds, 'BOOKED')
+          if (existing.status === 'SETTLED') {
+            hasShownSuccessModalRef.current = true
+            markSessionSeatsBooked()
           }
         }
       } finally {
@@ -159,16 +199,18 @@ export function PaymentPage({
     return () => {
       active = false
     }
-  }, [effectiveBookingId, markSeatsStatus, session?.seatIds])
+  }, [authUser, effectiveBookingId, markSessionSeatsBooked])
 
   // 2. Subscribe Supabase Realtime pada tabel `public.payments` & `public.booking_seats`
   useEffect(() => {
     const unsubscribe = subscribeToPaymentRealtime(effectiveBookingId, {
       onPaymentChange: (updated) => {
+        if (updated.status === 'SETTLED') {
+          triggerSettledSuccessModal(updated)
+          return
+        }
         setPayment(updated)
-        if (updated.status === 'SETTLED' && session?.seatIds.length) {
-          markSeatsStatus(session.seatIds, 'BOOKED')
-        } else if (
+        if (
           (updated.status === 'EXPIRED' ||
             updated.status === 'FAILED' ||
             updated.status === 'CANCELLED') &&
@@ -178,14 +220,17 @@ export function PaymentPage({
         }
       },
       onSeatsBooked: () => {
-        if (session?.seatIds.length) {
-          markSeatsStatus(session.seatIds, 'BOOKED')
-        }
+        markSessionSeatsBooked()
       },
-      onStatusChange: setRealtimeConnected,
     })
     return unsubscribe
-  }, [effectiveBookingId, markSeatsStatus, session?.seatIds])
+  }, [
+    effectiveBookingId,
+    markSeatsStatus,
+    markSessionSeatsBooked,
+    session?.seatIds,
+    triggerSettledSuccessModal,
+  ])
 
   // 2b. Fallback polling aktif tiap 4 detik saat PENDING di mode Supabase (antisipasi keterlambatan webhook Midtrans Sandbox)
   useEffect(() => {
@@ -198,10 +243,12 @@ export function PaymentPage({
       })
       if (!active || !updated) return
       if (updated.status !== payment.status) {
+        if (updated.status === 'SETTLED') {
+          triggerSettledSuccessModal(updated)
+          return
+        }
         setPayment(updated)
-        if (updated.status === 'SETTLED' && session?.seatIds.length) {
-          markSeatsStatus(session.seatIds, 'BOOKED')
-        } else if (
+        if (
           (updated.status === 'EXPIRED' ||
             updated.status === 'FAILED' ||
             updated.status === 'CANCELLED') &&
@@ -225,24 +272,35 @@ export function PaymentPage({
     payment?.order_id,
     markSeatsStatus,
     session?.seatIds,
+    triggerSettledSuccessModal,
   ])
 
   // 3. Countdown batas waktu pembayaran (seat lock & payment expiry)
   const targetExpiresAt = payment?.expires_at ?? session?.expiresAt ?? null
   useEffect(() => {
-    if (!targetExpiresAt || payment?.status === 'SETTLED') return
+    if (
+      !targetExpiresAt ||
+      payment?.status === 'SETTLED' ||
+      successModalOpen
+    ) {
+      return
+    }
     const updateTimer = () => {
       const diff = Math.max(
         0,
         Math.floor((new Date(targetExpiresAt).getTime() - Date.now()) / 1000),
       )
       setRemainingSeconds(diff)
-      if (diff === 0 && payment?.status === 'PENDING') {
-        setPayment((prev) =>
-          prev && prev.status === 'PENDING'
-            ? { ...prev, status: 'EXPIRED' }
-            : prev,
-        )
+      if (diff === 0) {
+        setConfirmExitOpen(false)
+        setTimeoutModalOpen(true)
+        if (payment?.status === 'PENDING') {
+          setPayment((prev) =>
+            prev && prev.status === 'PENDING'
+              ? { ...prev, status: 'EXPIRED' }
+              : prev,
+          )
+        }
         if (session?.seatIds.length) {
           markSeatsStatus(session.seatIds, 'AVAILABLE')
         }
@@ -251,7 +309,13 @@ export function PaymentPage({
     updateTimer()
     const timer = window.setInterval(updateTimer, 1000)
     return () => window.clearInterval(timer)
-  }, [targetExpiresAt, payment?.status, markSeatsStatus, session?.seatIds])
+  }, [
+    targetExpiresAt,
+    payment?.status,
+    successModalOpen,
+    markSeatsStatus,
+    session?.seatIds,
+  ])
 
   const handleManualCheckStatus = async () => {
     if (!payment || paymentMode !== 'SUPABASE') return
@@ -262,9 +326,10 @@ export function PaymentPage({
         orderId: payment.order_id,
       })
       if (updated) {
-        setPayment(updated)
-        if (updated.status === 'SETTLED' && session?.seatIds.length) {
-          markSeatsStatus(session.seatIds, 'BOOKED')
+        if (updated.status === 'SETTLED') {
+          triggerSettledSuccessModal(updated)
+        } else {
+          setPayment(updated)
         }
       }
     } finally {
@@ -284,7 +349,66 @@ export function PaymentPage({
     }
   }
 
+  const clearCreateFeedbackTimer = useCallback(() => {
+    if (createFeedbackTimerRef.current !== null) {
+      window.clearTimeout(createFeedbackTimerRef.current)
+      createFeedbackTimerRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      clearCreateFeedbackTimer()
+    }
+  }, [clearCreateFeedbackTimer])
+
+  const handleRequestBack = () => {
+    if (payment?.status === 'SETTLED') {
+      onBackToSeats()
+      return
+    }
+    setConfirmExitOpen(true)
+  }
+
+  const handleConfirmExitPayment = () => {
+    clearCreateFeedbackTimer()
+    if (session?.seatIds.length && payment?.status !== 'SETTLED') {
+      markSeatsStatus(session.seatIds, 'AVAILABLE')
+    }
+    setConfirmExitOpen(false)
+    onBackToSeats()
+  }
+
+  const handleTimeoutReturnToSeats = () => {
+    clearCreateFeedbackTimer()
+    if (session?.seatIds.length && payment?.status !== 'SETTLED') {
+      markSeatsStatus(session.seatIds, 'AVAILABLE')
+    }
+    setTimeoutModalOpen(false)
+    onBackToSeats()
+  }
+
+  const triggerCreateError = (message: string) => {
+    clearCreateFeedbackTimer()
+    setErrorMessage(message)
+    setCreateState('error')
+    if (!reduced) {
+      void createButtonShakeControls.start({
+        x: [0, -6, 6, -4, 4, 0],
+        transition: { duration: 0.36, ease: EASE_OUT_EXPO },
+      })
+    }
+    createFeedbackTimerRef.current = window.setTimeout(() => {
+      setCreateState('idle')
+      createFeedbackTimerRef.current = null
+    }, 1900)
+  }
+
   const handleSelectMethod = (method: PaymentMethod) => {
+    if (createState === 'error') {
+      clearCreateFeedbackTimer()
+      setCreateState('idle')
+    }
     setSelectedMethod(method)
     if (method === 'QRIS') {
       setSelectedChannel('QRIS')
@@ -294,67 +418,18 @@ export function PaymentPage({
     setErrorMessage(null)
   }
 
-  const handleAuthSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setAuthLoading(true)
-    setAuthMessage(null)
-    setErrorMessage(null)
-    try {
-      if (authMode === 'signin') {
-        const user = await signInSupabaseEmail(authEmail, authPassword)
-        setAuthUser(user)
-      } else {
-        const res = await signUpSupabaseEmail(authEmail, authPassword)
-        if (res.user) {
-          setAuthUser(res.user)
-        } else if (res.needsConfirmation) {
-          setAuthMessage(
-            'Akun berhasil didaftarkan. Cek email untuk konfirmasi, atau gunakan akun demo demo@nontonin.id.',
-          )
-        }
-      }
-    } catch (err) {
-      setAuthMessage(
-        err instanceof Error ? err.message : 'Autentikasi Supabase gagal.',
-      )
-    } finally {
-      setAuthLoading(false)
-    }
-  }
-
-  const handleQuickDemoSignIn = async () => {
-    setAuthLoading(true)
-    setAuthMessage(null)
-    setErrorMessage(null)
-    try {
-      const user = await signInSupabaseEmail('demo@nontonin.id', 'Nontonin123!')
-      setAuthEmail('demo@nontonin.id')
-      setAuthPassword('Nontonin123!')
-      setAuthUser(user)
-    } catch (err) {
-      setAuthMessage(
-        err instanceof Error ? err.message : 'Gagal masuk ke akun demo.',
-      )
-    } finally {
-      setAuthLoading(false)
-    }
-  }
-
-  const handleSignOut = async () => {
-    await signOutSupabase()
-    setAuthUser(null)
-    setPayment(null)
-  }
-
   const handleCreateInstruction = async () => {
-    if (!session) return
+    if (!session || createState === 'loading' || createState === 'success') {
+      return
+    }
+    clearCreateFeedbackTimer()
     if (remainingSeconds <= 0) {
-      setErrorMessage(
+      triggerCreateError(
         'Batas waktu kunci kursi sudah habis. Silakan pilih kursi ulang.',
       )
       return
     }
-    setIsCreating(true)
+    setCreateState('loading')
     setErrorMessage(null)
     try {
       const res = await requestPaymentInstruction({
@@ -362,38 +437,18 @@ export function PaymentPage({
         paymentMethod: selectedMethod,
         channelCode: selectedChannel,
       })
-      setPayment(res.payment)
-      setPaymentMode(res.mode)
+      setCreateState('success')
+      createFeedbackTimerRef.current = window.setTimeout(() => {
+        setPayment(res.payment)
+        setPaymentMode(res.mode)
+        setCreateState('idle')
+        createFeedbackTimerRef.current = null
+      }, reduced ? 220 : 720)
     } catch (err) {
-      setErrorMessage(
+      triggerCreateError(
         err instanceof Error
           ? err.message
           : 'Gagal membuat instruksi pembayaran.',
-      )
-    } finally {
-      setIsCreating(false)
-    }
-  }
-
-  // Simulasi callback webhook lokal saat Supabase belum dikonfigurasi
-  const handleSimulateWebhook = (
-    nextStatus: 'SETTLED' | 'EXPIRED' | 'REFUND_REQUIRED',
-  ) => {
-    if (!payment) return
-    const nowIso = new Date().toISOString()
-    setPayment({
-      ...payment,
-      status: nextStatus,
-      paid_at:
-        nextStatus === 'SETTLED' || nextStatus === 'REFUND_REQUIRED'
-          ? nowIso
-          : null,
-      updated_at: nowIso,
-    })
-    if (session?.seatIds.length) {
-      markSeatsStatus(
-        session.seatIds,
-        nextStatus === 'SETTLED' ? 'BOOKED' : 'AVAILABLE',
       )
     }
   }
@@ -411,16 +466,16 @@ export function PaymentPage({
 
   const eTicketPayload = payment
     ? JSON.stringify({
-        app: 'NONTONIN',
-        bookingCode: session?.bookingCode ?? payment.booking_id.slice(0, 8),
-        orderId: payment.order_id,
-        movie: session?.movie?.title ?? 'Nontonin Ticket',
-        venue: session?.showtime?.venueName ?? '',
-        studio: session?.showtime?.studioName ?? '',
-        showtime: session?.showtime?.timeLabel ?? '',
-        seats: session?.seatCodes ?? [],
-        status: 'PAID',
-      })
+      app: 'NONTONIN',
+      bookingCode: session?.bookingCode ?? payment.booking_id.slice(0, 8),
+      orderId: payment.order_id,
+      movie: session?.movie?.title ?? 'Nontonin Ticket',
+      venue: session?.showtime?.venueName ?? '',
+      studio: session?.showtime?.studioName ?? '',
+      showtime: session?.showtime?.timeLabel ?? '',
+      seats: session?.seatCodes ?? [],
+      status: 'PAID',
+    })
     : ''
 
   if (!session && !payment && !isInitializing) {
@@ -465,7 +520,7 @@ export function PaymentPage({
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                onClick={onBackToSeats}
+                onClick={handleRequestBack}
                 className={`${BTN_DARK} inline-flex min-h-10 items-center px-3.5 py-2 text-xs font-bold uppercase tracking-[0.06em]`}
               >
                 <span className="relative z-[1] inline-flex items-center gap-2">
@@ -483,24 +538,6 @@ export function PaymentPage({
                   <span>Kembali ke Kursi</span>
                 </span>
               </button>
-
-              <span className="inline-flex items-center gap-2 border border-[#3b311f] bg-[#1b1812] px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.07em] text-[#c2b8a3]">
-                <span
-                  aria-hidden="true"
-                  className={`h-2 w-2 rounded-full ${
-                    realtimeConnected
-                      ? 'bg-emerald-400'
-                      : paymentMode === 'SUPABASE'
-                        ? 'bg-[#ffc24a]'
-                        : 'bg-[#e5a32b]'
-                  }`}
-                />
-                {realtimeConnected
-                  ? 'Supabase Realtime Aktif'
-                  : paymentMode === 'SUPABASE'
-                    ? 'Menghubungkan Realtime...'
-                    : 'Mode Simulasi Lokal'}
-              </span>
             </div>
 
             <ApertureReveal delay={0.04} className="mt-4">
@@ -516,7 +553,7 @@ export function PaymentPage({
             <p className="mt-2 max-w-[64ch] text-sm text-[#c2b8a3]">
               {payment?.status === 'SETTLED'
                 ? 'Pembayaran terverifikasi lunas dan status kursi 3D telah dikunci permanen sebagai BOOKED.'
-                : 'Pilih QRIS atau Virtual Account. Status pembayaran terpantau otomatis lewat Supabase Realtime.'}
+                : 'Pilih QRIS atau Virtual Account.'}
             </p>
           </div>
 
@@ -524,11 +561,10 @@ export function PaymentPage({
             <div
               role="timer"
               aria-live="polite"
-              className={`tabular flex items-center gap-3 border px-4 py-3 ${
-                remainingSeconds <= 120
-                  ? 'border-red-500/60 bg-red-950/30 text-red-200'
-                  : 'border-[#4a3c22] bg-[#1b1812] text-[#ffd55a]'
-              }`}
+              className={`tabular flex items-center gap-3 border px-4 py-3 ${remainingSeconds <= 120
+                ? 'border-red-500/60 bg-red-950/30 text-red-200'
+                : 'border-[#4a3c22] bg-[#1b1812] text-[#ffd55a]'
+                }`}
             >
               <div className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#c2b8a3]">
                 Batas Kunci Kursi
@@ -555,20 +591,18 @@ export function PaymentPage({
             return (
               <li
                 key={step.num}
-                className={`flex items-center gap-3 border px-4 py-3 text-xs font-bold uppercase tracking-[0.07em] ${
-                  active
-                    ? 'border-[#ffc24a] bg-[#241d11] text-[#ffd55a]'
-                    : done
-                      ? 'border-[#4a3c22] bg-[#1b1812] text-[#f4efe4]'
-                      : 'border-[#2a2317] bg-[#16130e] text-[#8c8270]'
-                }`}
+                className={`flex items-center gap-3 border px-4 py-3 text-xs font-bold uppercase tracking-[0.07em] ${active
+                  ? 'border-[#ffc24a] bg-[#241d11] text-[#ffd55a]'
+                  : done
+                    ? 'border-[#4a3c22] bg-[#1b1812] text-[#f4efe4]'
+                    : 'border-[#2a2317] bg-[#16130e] text-[#8c8270]'
+                  }`}
               >
                 <span
-                  className={`inline-flex h-6 w-6 shrink-0 items-center justify-center text-[11px] font-extrabold ${
-                    active || done
-                      ? 'bg-[#ffc24a] text-[#0b0b0b]'
-                      : 'border border-[#3b311f] text-[#8c8270]'
-                  }`}
+                  className={`inline-flex h-6 w-6 shrink-0 items-center justify-center text-[11px] font-extrabold ${active || done
+                    ? 'bg-[#ffc24a] text-[#0b0b0b]'
+                    : 'border border-[#3b311f] text-[#8c8270]'
+                    }`}
                 >
                   {done ? '✓' : step.num}
                 </span>
@@ -596,7 +630,7 @@ export function PaymentPage({
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#332b1c] pb-5">
                     <div>
                       <span className="inline-block bg-[#ffc24a] px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#0b0b0b]">
-                        Lunas · Kursi 3D Booked
+                        Lunas · Kursi Booked
                       </span>
                       <h2 className="mt-2.5 font-display text-3xl font-extrabold uppercase leading-none text-[#f4efe4] md:text-4xl">
                         {session?.movie?.title ?? 'Tiket Bioskop Nontonin'}
@@ -771,7 +805,7 @@ export function PaymentPage({
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2d2518] pb-4">
                     <div>
                       <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#e5a32b]">
-                        Menunggu Pembayaran · {payment.provider}
+                        Menunggu Pembayaran
                       </span>
                       <h2 className="mt-1 font-display text-3xl font-extrabold uppercase leading-none text-[#f4efe4]">
                         {activeChannelMeta.label}
@@ -970,393 +1004,500 @@ export function PaymentPage({
                     </div>
                   </div>
                 </div>
-
-                {/* Panduan Uji Bayar Midtrans Sandbox Simulator (saat terhubung Supabase + Midtrans nyata) */}
-                {paymentMode === 'SUPABASE' && (
-                  <div className="border border-[#4a3c22] bg-[#16130e] p-5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#ffc24a]">
-                        Uji Bayar Midtrans Sandbox Simulator
-                      </span>
-                      <a
-                        href={getMidtransSimulatorUrl(payment)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="link-underline-smooth text-xs font-bold uppercase tracking-[0.07em] text-[#ffd55a]"
-                      >
-                        Buka Midtrans Simulator
-                      </a>
-                    </div>
-                    <p className="mt-1.5 text-xs leading-relaxed text-[#c2b8a3]">
-                      {payment.payment_method === 'QRIS'
-                        ? 'Salin URL gambar QR Midtrans di bawah (bukan Order ID), lalu tempel ke kolom "QR Code Image Url" di Midtrans QRIS Simulator dan klik Scan QR -> Pay.'
-                        : `Salin Nomor Virtual Account ${payment.va_bank_code ?? payment.channel_code} di atas, buka Midtrans Simulator di tautan kanan atas, tempel nomor VA lalu klik Inquire -> Pay.`}
-                    </p>
-                    {payment.payment_method === 'QRIS' &&
-                      payment.qr_image_url && (
-                        <div className="mt-3.5 space-y-2.5">
-                          <div className="flex items-center justify-between gap-2 border border-[#332b1c] bg-[#12100c] px-3 py-2">
-                            <code className="truncate font-mono text-[11px] text-[#ffd55a]">
-                              {payment.qr_image_url}
-                            </code>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleCopy(
-                                  payment.qr_image_url!,
-                                  'midtrans-qr-url',
-                                )
-                              }
-                              className={`${BTN_DARK_FILL} inline-flex min-h-8 shrink-0 items-center px-3 py-1 text-[11px] font-bold uppercase tracking-[0.07em]`}
-                            >
-                              <span className="relative z-[1]">
-                                {copiedField === 'midtrans-qr-url'
-                                  ? 'Tersalin!'
-                                  : 'Salin URL QR'}
-                              </span>
-                            </button>
-                          </div>
-                          <a
-                            href={payment.qr_image_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="link-underline-smooth text-xs font-semibold text-[#c2b8a3] hover:text-[#ffd55a]"
-                          >
-                            Pratinjau Gambar QR Midtrans
-                          </a>
-                        </div>
-                      )}
-                  </div>
-                )}
-
-                {/* Sandbox Webhook Controls (hanya tampil di Mode Simulasi Lokal agar alur end-to-end dapat diuji) */}
-                {paymentMode === 'LOCAL_SIMULATION' && (
-                  <div className="border border-dashed border-[#6e4a0d] bg-[#16130e] p-5">
-                    <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#ffc24a]">
-                      Simulasi Callback Webhook (Mode Lokal — Belum Terhubung
-                      Supabase)
-                    </div>
-                    <p className="mt-1 text-xs text-[#c2b8a3]">
-                      Uji respons UI saat Edge Function{' '}
-                      <code className="text-[#ffd55a]">payment-webhook</code>{' '}
-                      menjalankan RPC{' '}
-                      <code className="text-[#ffd55a]">
-                        settle_payment_from_webhook
-                      </code>{' '}
-                      dan mengirim event Realtime ke frontend.
-                    </p>
-                    <div className="mt-4 flex flex-wrap gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => handleSimulateWebhook('SETTLED')}
-                        className={`${BTN_AMBER} inline-flex min-h-10 items-center px-4 py-2 text-xs font-bold uppercase tracking-[0.07em]`}
-                      >
-                        <span className="relative z-[1]">
-                          Simulasikan Lunas (SETTLED)
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSimulateWebhook('EXPIRED')}
-                        className={`${BTN_DARK} inline-flex min-h-10 items-center px-4 py-2 text-xs font-bold uppercase tracking-[0.07em]`}
-                      >
-                        <span className="relative z-[1]">
-                          Simulasikan Kedaluwarsa (EXPIRED)
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSimulateWebhook('REFUND_REQUIRED')}
-                        className={`${BTN_DARK} inline-flex min-h-10 items-center px-4 py-2 text-xs font-bold uppercase tracking-[0.07em]`}
-                      >
-                        <span className="relative z-[1]">
-                          Simulasikan Telat Bayar (REFUND_REQUIRED)
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                )}
               </div>
             ) : (
-              /* ==================== STEP 1: AUTENTIKASI SUPABASE + PILIH METODE PEMBAYARAN ==================== */
+              /* ==================== STEP 1: PILIH METODE PEMBAYARAN ==================== */
               <div className="space-y-5">
                 {isSupabasePaymentMode() && !authUser && (
-                  <form
-                    onSubmit={handleAuthSubmit}
-                    className="border border-[#ffc24a]/60 bg-[#1b1812] p-6"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#ffc24a]">
-                          Supabase Auth Diperlukan (RLS Aktif)
-                        </span>
-                        <h2 className="mt-1 font-display text-2xl font-extrabold uppercase text-[#f4efe4]">
-                          {authMode === 'signin'
-                            ? 'Masuk Akun untuk Bayar via Midtrans'
-                            : 'Daftar Akun Baru'}
-                        </h2>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={authLoading}
-                        onClick={handleQuickDemoSignIn}
-                        className={`${BTN_AMBER} inline-flex min-h-10 items-center px-4 py-2 text-xs font-bold uppercase tracking-[0.07em]`}
-                      >
-                        <span className="relative z-[1]">
-                          {authLoading
-                            ? 'Masuk...'
-                            : 'Masuk Cepat Akun Demo'}
-                        </span>
-                      </button>
-                    </div>
-
-                    <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div>
-                        <label
-                          htmlFor="payment-auth-email"
-                          className="block text-[10px] font-bold uppercase tracking-[0.08em] text-[#c2b8a3]"
-                        >
-                          Email
-                        </label>
-                        <input
-                          id="payment-auth-email"
-                          type="email"
-                          required
-                          value={authEmail}
-                          onChange={(e) => setAuthEmail(e.target.value)}
-                          className="mt-1 min-h-10 w-full border border-[#4a3c22] bg-[#12100c] px-3 text-sm text-[#f4efe4] focus:border-[#ffc24a] focus:outline-none"
-                        />
-                      </div>
-                      <div>
-                        <label
-                          htmlFor="payment-auth-password"
-                          className="block text-[10px] font-bold uppercase tracking-[0.08em] text-[#c2b8a3]"
-                        >
-                          Password
-                        </label>
-                        <input
-                          id="payment-auth-password"
-                          type="password"
-                          required
-                          minLength={6}
-                          value={authPassword}
-                          onChange={(e) => setAuthPassword(e.target.value)}
-                          className="mt-1 min-h-10 w-full border border-[#4a3c22] bg-[#12100c] px-3 text-sm text-[#f4efe4] focus:border-[#ffc24a] focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    {authMessage && (
-                      <p
-                        role="alert"
-                        className="mt-3 border border-[#6e4a0d] bg-[#12100c] px-3 py-2 text-xs text-[#ffd55a]"
-                      >
-                        {authMessage}
+                  <div className="flex flex-wrap items-center justify-between gap-4 border border-[#ffc24a]/50 bg-[#1b1812] p-5">
+                    <div>
+                      <h2 className="font-display text-2xl font-extrabold uppercase text-[#f4efe4]">
+                        Masuk Akun untuk Melanjutkan Pembayaran
+                      </h2>
+                      <p className="mt-1 text-xs text-[#c2b8a3]">
+                        Silakan masuk ke akun Nontonin terlebih dahulu untuk
+                        membuat kode QRIS atau nomor Virtual Account.
                       </p>
-                    )}
-
-                    <div className="mt-4 flex flex-wrap items-center gap-3">
-                      <button
-                        type="submit"
-                        disabled={authLoading}
-                        className={`${BTN_DARK_FILL} inline-flex min-h-10 items-center px-5 py-2 text-xs font-bold uppercase tracking-[0.07em]`}
-                      >
-                        <span className="relative z-[1]">
-                          {authLoading
-                            ? 'Memproses...'
-                            : authMode === 'signin'
-                              ? 'Masuk'
-                              : 'Daftar'}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAuthMode((m) =>
-                            m === 'signin' ? 'signup' : 'signin',
-                          )
-                          setAuthMessage(null)
-                        }}
-                        className="link-underline-smooth text-xs font-semibold text-[#c2b8a3] hover:text-[#ffd55a]"
-                      >
-                        {authMode === 'signin'
-                          ? 'Belum punya akun? Daftar'
-                          : 'Sudah punya akun? Masuk'}
-                      </button>
                     </div>
-                  </form>
-                )}
-
-                {isSupabasePaymentMode() && authUser && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 border border-[#332b1c] bg-[#16130e] px-4 py-2.5 text-xs">
-                    <span className="text-[#c2b8a3]">
-                      Masuk sebagai{' '}
-                      <strong className="text-[#ffd55a]">
-                        {authUser.email ?? authUser.id}
-                      </strong>{' '}
-                      (terhubung Midtrans Sandbox &amp; Supabase)
-                    </span>
                     <button
                       type="button"
-                      onClick={handleSignOut}
-                      className="link-underline-smooth text-[11px] font-bold uppercase tracking-[0.06em] text-[#c2b8a3] hover:text-[#ffc24a]"
+                      onClick={onOpenLogin}
+                      className={`${BTN_AMBER} inline-flex min-h-11 shrink-0 items-center px-5 py-2.5 text-xs font-bold uppercase tracking-[0.08em]`}
                     >
-                      Keluar
+                      <span className="relative z-[1]">Masuk Akun</span>
                     </button>
                   </div>
                 )}
 
                 <div className="border border-[#332b1c] bg-[#1b1812] p-6 md:p-7">
-                <h2 className="font-display text-2xl font-extrabold uppercase text-[#f4efe4] md:text-3xl">
-                  Pilih Metode Pembayaran
-                </h2>
-                <p className="mt-1.5 text-xs text-[#c2b8a3]">
-                  Instruksi QRIS atau nomor Virtual Account dibuat lewat Edge
-                  Function <code className="text-[#ffd55a]">create-payment</code>{' '}
-                  dan disimpan aman di tabel{' '}
-                  <code className="text-[#ffd55a]">public.payments</code>.
-                </p>
+                  <h2 className="font-display text-2xl font-extrabold uppercase text-[#f4efe4] md:text-3xl">
+                    Pilih Metode Pembayaran
+                  </h2>
 
-                {/* Method Toggle: QRIS vs Virtual Account */}
-                <div
-                  role="tablist"
-                  aria-label="Kategori metode pembayaran"
-                  className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2"
-                >
-                  {(
-                    [
-                      {
-                        method: 'QRIS' as const,
-                        title: 'QRIS Instan',
-                        desc: 'Scan dari semua e-wallet & mobile banking · Admin Rp 1.500',
-                      },
-                      {
-                        method: 'VIRTUAL_ACCOUNT' as const,
-                        title: 'Virtual Account Bank',
-                        desc: 'BCA, Mandiri, BNI, BRI, Permata · Admin Rp 4.000',
-                      },
-                    ] as const
-                  ).map((item) => {
-                    const active = selectedMethod === item.method
-                    return (
-                      <button
-                        key={item.method}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => handleSelectMethod(item.method)}
-                        className={`${
-                          active ? BTN_ACTIVE_GOLD : BTN_DARK
-                        } flex flex-col items-start p-4 text-left`}
-                      >
-                        <span className="relative z-[1] text-sm font-extrabold uppercase tracking-[0.06em]">
-                          {item.title}
-                        </span>
-                        <span className="relative z-[1] mt-1 text-xs font-normal text-[#c2b8a3]">
-                          {item.desc}
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-
-                {/* Channel Details */}
-                {selectedMethod === 'QRIS' ? (
-                  <div className="mt-5 border border-[#3b311f] bg-[#12100c] p-5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <div className="text-sm font-bold text-[#f4efe4]">
-                          {PAYMENT_CHANNELS[0].label}
-                        </div>
-                        <p className="mt-1 text-xs text-[#c2b8a3]">
-                          {PAYMENT_CHANNELS[0].subtitle}
-                        </p>
-                      </div>
-                      <span className="tabular border border-[#4a3c22] bg-[#1b1812] px-3 py-1 text-xs font-bold text-[#ffd55a]">
-                        Admin {formatRupiah(PAYMENT_CHANNELS[0].adminFee)}
-                      </span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="mt-5">
-                    <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#e5a32b]">
-                      Pilih Bank Virtual Account
-                    </div>
-                    <div
-                      role="radiogroup"
-                      aria-label="Pilihan bank Virtual Account"
-                      className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2"
-                    >
-                      {vaChannels.map((bank) => {
-                        const active = selectedChannel === bank.channelCode
-                        return (
-                          <button
-                            key={bank.channelCode}
-                            type="button"
-                            role="radio"
-                            aria-checked={active}
-                            onClick={() => setSelectedChannel(bank.channelCode)}
-                            className={`${
-                              active ? BTN_ACTIVE_GOLD : BTN_DARK
-                            } flex items-center justify-between gap-3 p-3.5 text-left`}
-                          >
-                            <div className="relative z-[1] min-w-0">
-                              <div className="text-xs font-extrabold uppercase tracking-[0.06em]">
-                                {bank.label}
-                              </div>
-                              <div className="mt-0.5 truncate text-[11px] font-normal text-[#c2b8a3]">
-                                {bank.subtitle}
-                              </div>
-                            </div>
-                            <span className="relative z-[1] shrink-0 border border-[#4a3c22] bg-[#12100c] px-2 py-0.5 text-[10px] font-extrabold text-[#ffc24a]">
-                              {bank.channelCode}
-                            </span>
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {errorMessage && (
+                  {/* Method Toggle: QRIS vs Virtual Account */}
                   <div
-                    role="alert"
-                    className="mt-4 border border-red-500/50 bg-red-950/35 px-4 py-3 text-xs text-red-200"
+                    role="tablist"
+                    aria-label="Kategori metode pembayaran"
+                    className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2"
                   >
-                    {errorMessage}
+                    {(
+                      [
+                        {
+                          method: 'QRIS' as const,
+                          title: 'QRIS Instan',
+                          desc: 'Scan dari semua e-wallet & mobile banking · Admin Rp 1.500',
+                        },
+                        {
+                          method: 'VIRTUAL_ACCOUNT' as const,
+                          title: 'Virtual Account Bank',
+                          desc: 'BCA, Mandiri, BNI, BRI, Permata · Admin Rp 4.000',
+                        },
+                      ] as const
+                    ).map((item) => {
+                      const active = selectedMethod === item.method
+                      return (
+                        <motion.button
+                          key={item.method}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          whileTap={reduced ? undefined : { scale: 0.98 }}
+                          onClick={() => handleSelectMethod(item.method)}
+                          className={`relative flex flex-col items-start overflow-hidden rounded-xl border p-4 text-left transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffc24a] ${active
+                            ? 'border-transparent text-[#ffd55a]'
+                            : 'border-[#3b311f] bg-[#12100c] text-[#f4efe4] hover:border-[#6e5832] hover:bg-[#1a1610]'
+                            }`}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="payment-method-highlight"
+                              aria-hidden="true"
+                              transition={
+                                reduced
+                                  ? { duration: 0.01 }
+                                  : {
+                                    type: 'spring',
+                                    stiffness: 420,
+                                    damping: 32,
+                                    mass: 0.72,
+                                  }
+                              }
+                              className="pointer-events-none absolute inset-0 rounded-xl border border-[#ffc24a] bg-gradient-to-b from-[#fff2b8]/16 via-[#ffc24a]/11 to-[#2a2110]/90 shadow-[inset_0_1px_0_rgba(255,246,196,0.36),0_10px_24px_rgba(0,0,0,0.32)]"
+                            />
+                          )}
+                          <span className="relative z-[1] text-sm font-extrabold uppercase tracking-[0.06em]">
+                            {item.title}
+                          </span>
+                          <span className="relative z-[1] mt-1 text-xs font-normal text-[#c2b8a3]">
+                            {item.desc}
+                          </span>
+                        </motion.button>
+                      )
+                    })}
                   </div>
-                )}
 
-                <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[#2d2518] pt-5">
-                  <div className="tabular">
-                    <div className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#c2b8a3]">
-                      Total Bayar
+                  {/* Channel Details with Smooth Switch Animation */}
+                  <AnimatePresence mode="wait" initial={false}>
+                    {selectedMethod === 'QRIS' ? (
+                      <motion.div
+                        key="channel-qris"
+                        initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={
+                          reduced
+                            ? { opacity: 0, transition: { duration: 0.08 } }
+                            : {
+                              opacity: 0,
+                              y: -6,
+                              transition: { duration: 0.14, ease: EASE_EXIT },
+                            }
+                        }
+                        transition={{
+                          duration: reduced ? 0.08 : 0.22,
+                          ease: EASE_OUT_EXPO,
+                        }}
+                        className="mt-5 rounded-xl border border-[#3b311f] bg-[#12100c] p-5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="text-sm font-bold text-[#f4efe4]">
+                              {PAYMENT_CHANNELS[0].label}
+                            </div>
+                            <p className="mt-1 text-xs text-[#c2b8a3]">
+                              {PAYMENT_CHANNELS[0].subtitle}
+                            </p>
+                          </div>
+                          <span className="tabular rounded border border-[#4a3c22] bg-[#1b1812] px-3 py-1 text-xs font-bold text-[#ffd55a]">
+                            Admin {formatRupiah(PAYMENT_CHANNELS[0].adminFee)}
+                          </span>
+                        </div>
+                      </motion.div>
+                    ) : (
+                      <motion.div
+                        key="channel-va"
+                        initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={
+                          reduced
+                            ? { opacity: 0, transition: { duration: 0.08 } }
+                            : {
+                              opacity: 0,
+                              y: -6,
+                              transition: { duration: 0.14, ease: EASE_EXIT },
+                            }
+                        }
+                        transition={{
+                          duration: reduced ? 0.08 : 0.22,
+                          ease: EASE_OUT_EXPO,
+                        }}
+                        className="mt-5"
+                      >
+                        <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#e5a32b]">
+                          Pilih Bank Virtual Account
+                        </div>
+                        <div
+                          role="radiogroup"
+                          aria-label="Pilihan bank Virtual Account"
+                          className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2"
+                        >
+                          {vaChannels.map((bank) => {
+                            const active = selectedChannel === bank.channelCode
+                            return (
+                              <motion.button
+                                key={bank.channelCode}
+                                type="button"
+                                role="radio"
+                                aria-checked={active}
+                                whileTap={reduced ? undefined : { scale: 0.97 }}
+                                onClick={() => {
+                                  if (createState === 'error') {
+                                    clearCreateFeedbackTimer()
+                                    setCreateState('idle')
+                                  }
+                                  setSelectedChannel(bank.channelCode)
+                                  setErrorMessage(null)
+                                }}
+                                className={`relative flex items-center justify-between gap-3 overflow-hidden rounded-xl border p-3.5 text-left transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffc24a] ${active
+                                  ? 'border-transparent text-[#ffd55a]'
+                                  : 'border-[#3b311f] bg-[#12100c] text-[#f4efe4] hover:border-[#6e5832] hover:bg-[#1a1610]'
+                                  }`}
+                              >
+                                {active && (
+                                  <motion.span
+                                    layoutId="payment-va-bank-highlight"
+                                    aria-hidden="true"
+                                    transition={
+                                      reduced
+                                        ? { duration: 0.01 }
+                                        : {
+                                          type: 'spring',
+                                          stiffness: 430,
+                                          damping: 33,
+                                          mass: 0.7,
+                                        }
+                                    }
+                                    className="pointer-events-none absolute inset-0 rounded-xl border border-[#ffc24a] bg-gradient-to-b from-[#fff2b8]/14 via-[#ffc24a]/10 to-[#2a2110]/90 shadow-[inset_0_1px_0_rgba(255,246,196,0.34)]"
+                                  />
+                                )}
+                                <div className="relative z-[1] min-w-0">
+                                  <div className="text-xs font-extrabold uppercase tracking-[0.06em]">
+                                    {bank.label}
+                                  </div>
+                                  <div className="mt-0.5 truncate text-[11px] font-normal text-[#c2b8a3]">
+                                    {bank.subtitle}
+                                  </div>
+                                </div>
+                                <span className="relative z-[1] shrink-0 rounded border border-[#4a3c22] bg-[#12100c] px-2 py-0.5 text-[10px] font-extrabold text-[#ffc24a]">
+                                  {bank.channelCode}
+                                </span>
+                              </motion.button>
+                            )
+                          })}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  <AnimatePresence initial={false}>
+                    {errorMessage && (
+                      <motion.div
+                        key="payment-create-error"
+                        initial={
+                          reduced
+                            ? { opacity: 0 }
+                            : { opacity: 0, height: 0, y: -4 }
+                        }
+                        animate={{ opacity: 1, height: 'auto', y: 0 }}
+                        exit={
+                          reduced
+                            ? { opacity: 0 }
+                            : { opacity: 0, height: 0, y: -4 }
+                        }
+                        transition={{
+                          duration: reduced ? 0.08 : 0.22,
+                          ease: EASE_OUT_EXPO,
+                        }}
+                        className="overflow-hidden"
+                      >
+                        <div
+                          role="alert"
+                          className="mt-4 rounded-xl border border-[#e0705c]/65 bg-[#361613]/85 px-4 py-3 text-xs text-[#ffd9d1]"
+                        >
+                          {errorMessage}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[#2d2518] pt-5">
+                    <div className="tabular">
+                      <div className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#c2b8a3]">
+                        Total Bayar
+                      </div>
+                      <div className="font-display text-3xl font-extrabold text-[#ffc24a]">
+                        {formatRupiah(totalAmount)}
+                      </div>
                     </div>
-                    <div className="font-display text-3xl font-extrabold text-[#ffc24a]">
-                      {formatRupiah(totalAmount)}
-                    </div>
+
+                    <motion.button
+                      type="button"
+                      aria-busy={createState === 'loading'}
+                      disabled={
+                        createState === 'loading' ||
+                        createState === 'success' ||
+                        (createState === 'idle' &&
+                          (remainingSeconds <= 0 ||
+                            (isSupabasePaymentMode() && !authUser)))
+                      }
+                      animate={createButtonShakeControls}
+                      whileTap={
+                        reduced || createState !== 'idle'
+                          ? undefined
+                          : { scale: 0.97 }
+                      }
+                      onClick={handleCreateInstruction}
+                      className={`inline-flex min-h-12 min-w-[248px] items-center justify-center overflow-hidden rounded-xl px-7 py-3 text-xs font-bold uppercase tracking-[0.08em] transition-colors duration-300 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffc24a] ${createState === 'success'
+                        ? 'bg-[#116943] text-[#f4efe4] shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
+                        : createState === 'error'
+                          ? 'bg-[#9e2a22] text-[#f4efe4] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] hover:bg-[#b53229]'
+                          : createState === 'loading'
+                            ? 'cursor-wait bg-[#e5a32b] text-[#0b0b0b] shadow-[inset_0_1px_0_rgba(255,255,255,0.36)]'
+                            : 'bg-[#ffc24a] text-[#0b0b0b] shadow-[inset_0_1px_0_rgba(255,255,255,0.48)] hover:bg-[#ffd55a] active:bg-[#e5a32b] disabled:cursor-not-allowed disabled:bg-[#332b1c] disabled:text-[#8c8270] disabled:shadow-none disabled:hover:bg-[#332b1c]'
+                        }`}
+                    >
+                      <AnimatePresence mode="wait" initial={false}>
+                        {createState === 'loading' ? (
+                          <motion.span
+                            key="create-loading"
+                            initial={
+                              reduced ? { opacity: 0 } : { opacity: 0, y: 6 }
+                            }
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={
+                              reduced ? { opacity: 0 } : { opacity: 0, y: -6 }
+                            }
+                            transition={{
+                              duration: reduced ? 0.08 : 0.18,
+                              ease: EASE_OUT_EXPO,
+                            }}
+                            className="inline-flex items-center gap-2"
+                          >
+                            <svg
+                              aria-hidden="true"
+                              width="16"
+                              height="16"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              className="animate-spin motion-reduce:animate-none"
+                            >
+                              <circle
+                                cx="12"
+                                cy="12"
+                                r="9"
+                                stroke="currentColor"
+                                strokeOpacity="0.28"
+                                strokeWidth="2.5"
+                              />
+                              <path
+                                d="M21 12a9 9 0 0 0-9-9"
+                                stroke="currentColor"
+                                strokeWidth="2.5"
+                                strokeLinecap="round"
+                              />
+                            </svg>
+                            <span>Memproses...</span>
+                          </motion.span>
+                        ) : createState === 'success' ? (
+                          <motion.span
+                            key="create-success"
+                            initial={
+                              reduced
+                                ? { opacity: 0 }
+                                : { opacity: 0, scale: 0.92, y: 4 }
+                            }
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={
+                              reduced ? { opacity: 0 } : { opacity: 0, y: -4 }
+                            }
+                            transition={{
+                              duration: reduced ? 0.08 : 0.24,
+                              ease: EASE_OUT_EXPO,
+                            }}
+                            className="inline-flex items-center gap-2"
+                          >
+                            <svg
+                              aria-hidden="true"
+                              width="18"
+                              height="18"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                            >
+                              <motion.circle
+                                cx="12"
+                                cy="12"
+                                r="9.5"
+                                stroke="currentColor"
+                                strokeOpacity="0.38"
+                                strokeWidth="1.8"
+                                initial={
+                                  reduced
+                                    ? { scale: 1 }
+                                    : { scale: 0.75, opacity: 0 }
+                                }
+                                animate={{ scale: 1, opacity: 1 }}
+                                transition={{
+                                  duration: reduced ? 0.08 : 0.24,
+                                  ease: EASE_OUT_EXPO,
+                                }}
+                              />
+                              <motion.path
+                                d="M7.5 12.5l3 3 6-6.5"
+                                stroke="currentColor"
+                                strokeWidth="2.4"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                initial={
+                                  reduced
+                                    ? { pathLength: 1 }
+                                    : { pathLength: 0 }
+                                }
+                                animate={{ pathLength: 1 }}
+                                transition={{
+                                  duration: reduced ? 0.08 : 0.34,
+                                  delay: reduced ? 0 : 0.08,
+                                  ease: EASE_OUT_EXPO,
+                                }}
+                              />
+                            </svg>
+                            <span>
+                              {selectedMethod === 'QRIS'
+                                ? 'Kode QRIS Dibuat'
+                                : 'Virtual Account Dibuat'}
+                            </span>
+                          </motion.span>
+                        ) : createState === 'error' ? (
+                          <motion.span
+                            key="create-error"
+                            initial={
+                              reduced
+                                ? { opacity: 0 }
+                                : { opacity: 0, scale: 0.94, y: 4 }
+                            }
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={
+                              reduced ? { opacity: 0 } : { opacity: 0, y: -4 }
+                            }
+                            transition={{
+                              duration: reduced ? 0.08 : 0.2,
+                              ease: EASE_OUT_EXPO,
+                            }}
+                            className="inline-flex items-center gap-2"
+                          >
+                            <svg
+                              aria-hidden="true"
+                              width="18"
+                              height="18"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                            >
+                              <motion.circle
+                                cx="12"
+                                cy="12"
+                                r="9.5"
+                                stroke="currentColor"
+                                strokeOpacity="0.38"
+                                strokeWidth="1.8"
+                                initial={
+                                  reduced
+                                    ? { scale: 1 }
+                                    : { scale: 0.78, opacity: 0 }
+                                }
+                                animate={{ scale: 1, opacity: 1 }}
+                                transition={{
+                                  duration: reduced ? 0.08 : 0.22,
+                                  ease: EASE_OUT_EXPO,
+                                }}
+                              />
+                              <motion.path
+                                d="M9 9l6 6"
+                                stroke="currentColor"
+                                strokeWidth="2.3"
+                                strokeLinecap="round"
+                                initial={
+                                  reduced
+                                    ? { pathLength: 1 }
+                                    : { pathLength: 0 }
+                                }
+                                animate={{ pathLength: 1 }}
+                                transition={{
+                                  duration: reduced ? 0.08 : 0.22,
+                                  ease: EASE_OUT_EXPO,
+                                }}
+                              />
+                              <motion.path
+                                d="M15 9l-6 6"
+                                stroke="currentColor"
+                                strokeWidth="2.3"
+                                strokeLinecap="round"
+                                initial={
+                                  reduced
+                                    ? { pathLength: 1 }
+                                    : { pathLength: 0 }
+                                }
+                                animate={{ pathLength: 1 }}
+                                transition={{
+                                  duration: reduced ? 0.08 : 0.22,
+                                  delay: reduced ? 0 : 0.08,
+                                  ease: EASE_OUT_EXPO,
+                                }}
+                              />
+                            </svg>
+                            <span>Gagal Memproses</span>
+                          </motion.span>
+                        ) : (
+                          <motion.span
+                            key={`create-idle-${selectedMethod}-${selectedChannel}`}
+                            initial={
+                              reduced ? { opacity: 0 } : { opacity: 0, y: 4 }
+                            }
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={
+                              reduced ? { opacity: 0 } : { opacity: 0, y: -4 }
+                            }
+                            transition={{
+                              duration: reduced ? 0.08 : 0.16,
+                              ease: EASE_OUT_EXPO,
+                            }}
+                          >
+                            {selectedMethod === 'QRIS'
+                              ? 'Buat Kode QRIS'
+                              : `Buat Virtual Account ${selectedChannel}`}
+                          </motion.span>
+                        )}
+                      </AnimatePresence>
+                    </motion.button>
                   </div>
-
-                  <button
-                    type="button"
-                    disabled={
-                      isCreating ||
-                      remainingSeconds <= 0 ||
-                      (isSupabasePaymentMode() && !authUser)
-                    }
-                    onClick={handleCreateInstruction}
-                    className={`${BTN_AMBER} inline-flex min-h-12 items-center px-7 py-3 text-xs font-bold uppercase tracking-[0.08em]`}
-                  >
-                    <span className="relative z-[1]">
-                      {isCreating
-                        ? 'Membuat Instruksi...'
-                        : selectedMethod === 'QRIS'
-                          ? 'Buat Kode QRIS'
-                          : `Buat Virtual Account ${selectedChannel}`}
-                    </span>
-                  </button>
                 </div>
-              </div>
               </div>
             )}
           </div>
@@ -1457,6 +1598,23 @@ export function PaymentPage({
           </aside>
         </div>
       </section>
+
+      <ExitPaymentModal
+        isOpen={confirmExitOpen}
+        onCancel={() => setConfirmExitOpen(false)}
+        onConfirmExit={handleConfirmExitPayment}
+      />
+
+      <PaymentTimeoutModal
+        isOpen={timeoutModalOpen && payment?.status !== 'SETTLED'}
+        onReturnToSeats={handleTimeoutReturnToSeats}
+        onGoHome={() => {
+          setTimeoutModalOpen(false)
+          onGoHome()
+        }}
+      />
+
+      <PaymentSuccessModal isOpen={successModalOpen} />
     </div>
   )
 }

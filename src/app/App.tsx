@@ -3,13 +3,15 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { EASE_EXIT, EASE_OUT_EXPO, Reveal } from '@/components/motion/Reveal'
 import { BootSplash } from '@/components/BootSplash'
 import { LoginModalDialog } from '@/features/auth/components/LoginModalDialog'
-import { buildShowtimesForMovie } from '@/features/booking/data/localSeed'
-import { SeatSelectionPage } from '@/features/booking/pages/SeatSelectionPage'
-import { StudiosPage } from '@/features/booking/pages/StudiosPage'
-import { StickyNavbar } from '@/features/movies/components/StickyNavbar'
+import { buildShowtimesForMovie } from '@/features/cinema-3d/data/localSeed'
+import { AccountPage } from '@/features/account/pages/AccountPage'
+import { BookmarkPage } from '@/features/bookmarks/pages/BookmarkPage'
+import { SeatSelectionPage } from '@/features/cinema-3d/pages/SeatSelectionPage'
+import { StudiosPage } from '@/features/studios/pages/StudiosPage'
+import { StickyNavbar } from '@/components/navbar/StickyNavbar'
 import { HomePage } from '@/features/movies/pages/HomePage'
 import { MovieDetailPage } from '@/features/movies/pages/MovieDetailPage'
-import { UpcomingPage } from '@/features/movies/pages/UpcomingPage'
+import { UpcomingPage } from '@/features/upcoming/pages/UpcomingPage'
 import { PaymentPage } from '@/features/payment/pages/PaymentPage'
 import { smoothScrollToElement, useSmoothScroll } from '@/hooks/useSmoothScroll'
 import {
@@ -36,6 +38,7 @@ export function App() {
 
   const authUser = useAuthStore((s) => s.user)
   const hydrateAuth = useAuthStore((s) => s.hydrate)
+  const signOut = useAuthStore((s) => s.signOut)
 
   useEffect(() => {
     void hydrateAuth()
@@ -49,9 +52,12 @@ export function App() {
   const goHome = useNavigationStore((s) => s.goHome)
   const goUpcoming = useNavigationStore((s) => s.goUpcoming)
   const goStudios = useNavigationStore((s) => s.goStudios)
+  const goBookmarks = useNavigationStore((s) => s.goBookmarks)
+  const goAccount = useNavigationStore((s) => s.goAccount)
   const goMovieDetail = useNavigationStore((s) => s.goMovieDetail)
   const goSeatSelection = useNavigationStore((s) => s.goSeatSelection)
   const goPayment = useNavigationStore((s) => s.goPayment)
+  const goPaymentByBookingId = useNavigationStore((s) => s.goPaymentByBookingId)
   const syncFromLocation = useNavigationStore((s) => s.syncFromLocation)
 
   useEffect(() => {
@@ -212,8 +218,11 @@ export function App() {
         authUser={authUser}
         isLoginOpen={loginModalOpen}
         onOpenLogin={() => setLoginModalOpen(true)}
+        onOpenAccountPage={goAccount}
+        onOpenBookmarks={goBookmarks}
+        onLogout={signOut}
         onGoHome={goHome}
-        onGoUpcoming={goUpcoming}
+        onGoUpcoming={() => goUpcoming()}
         onGoStudios={() => goStudios()}
         onOpenMovieDetail={goMovieDetail}
         onPickShowtime={goSeatSelection}
@@ -235,7 +244,7 @@ export function App() {
             onRetry={() => void loadMovies()}
             onOpenMovieDetail={goMovieDetail}
             onPickShowtime={goSeatSelection}
-            onGoUpcoming={goUpcoming}
+            onGoUpcoming={() => goUpcoming()}
             onGoStudios={() => goStudios()}
           />
         ) : route.name === 'movie_detail' ? (
@@ -276,9 +285,11 @@ export function App() {
                   movies={upcoming}
                   isLoading={isLoading}
                   errorMessage={errorMessage}
+                  initialReminderFilter={route.onlySaved ? 'SAVED' : 'ALL'}
                   onRetry={() => void loadMovies()}
                   onOpenMovieDetail={goMovieDetail}
                   onGoHome={() => goHome('sedang-tayang')}
+                  onRequireLogin={() => setLoginModalOpen(true)}
                 />
               )}
 
@@ -287,6 +298,27 @@ export function App() {
                   nowPlaying={nowPlaying}
                   onOpenMovieDetail={goMovieDetail}
                   onPickShowtime={goSeatSelection}
+                />
+              )}
+
+              {route.name === 'bookmarks' && (
+                <BookmarkPage
+                  upcoming={upcoming}
+                  nowPlaying={nowPlaying}
+                  movieCache={movieCache}
+                  isLoading={isLoading}
+                  onOpenMovieDetail={goMovieDetail}
+                  onPickShowtime={goSeatSelection}
+                  onGoUpcoming={() => goUpcoming()}
+                  onGoHome={() => goHome('sedang-tayang')}
+                />
+              )}
+
+              {route.name === 'account' && (
+                <AccountPage
+                  onOpenLogin={() => setLoginModalOpen(true)}
+                  onGoHome={() => goHome('sedang-tayang')}
+                  onOpenPaymentByBookingId={goPaymentByBookingId}
                 />
               )}
 
@@ -325,6 +357,7 @@ export function App() {
                     }
                   }}
                   onGoHome={() => goHome('sedang-tayang')}
+                  onOpenLogin={() => setLoginModalOpen(true)}
                 />
               )}
             </motion.div>
@@ -332,53 +365,101 @@ export function App() {
         )}
       </main>
 
-      <footer className="border-t border-[#332b1c] bg-[#0e0c09]">
+      <footer className="border-t border-[#2d2518] bg-[#0d0b08] text-[#f4efe4]">
         <Reveal
-          y={18}
-          className="mx-auto flex max-w-[1380px] flex-col justify-between gap-4 px-5 py-7 md:flex-row md:items-center md:px-10"
+          y={16}
+          className="mx-auto max-w-[1380px] px-5 py-9 md:px-10 md:py-10"
         >
-          <div className="flex items-center gap-3">
-            <span className="inline-flex h-8 w-8 items-center justify-center border border-[#3b311f] bg-[#12100c] p-1">
-              <img
-                src="/logo.png"
-                alt="Logo Nontonin"
-                width={22}
-                height={22}
-                loading="lazy"
-                className="h-5 w-5 object-contain"
-              />
-            </span>
-            <p className="text-xs text-[#c2b8a3]">
-              Informasi jadwal bioskop & film
-            </p>
+          <div className="flex flex-col justify-between gap-7 md:flex-row md:items-center">
+            {/* Brand Summary */}
+            <div className="max-w-[44ch]">
+              <button
+                type="button"
+                onClick={() => goHome()}
+                className="group inline-flex items-center gap-3 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#ffc24a]"
+              >
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#3b311f] bg-[#16120c] p-1.5 transition-colors duration-200 group-hover:border-[#ffc24a]/70">
+                  <img
+                    src="/logo.png"
+                    alt="Logo Nontonin"
+                    width={24}
+                    height={24}
+                    loading="lazy"
+                    className="h-6 w-6 object-contain"
+                  />
+                </span>
+                <div>
+                  <span className="block font-display text-2xl font-extrabold uppercase leading-none tracking-[0.04em] text-[#f4efe4] transition-colors group-hover:text-[#ffd55a]">
+                    Nontonin
+                  </span>
+                  <span className="mt-1 block text-[11px] font-semibold uppercase tracking-[0.09em] text-[#e5a32b]">
+                    Jadwal Bioskop
+                  </span>
+                </div>
+              </button>
+
+              <p className="mt-3 text-sm leading-relaxed text-[#c2b8a3]">
+                Cek film sedang tayang dan segera hadir favorit Anda.
+              </p>
+            </div>
+
+            {/* Balanced Horizontal Jelajah Navigation */}
+            <nav
+              aria-label="Navigasi utama bawah"
+              className="flex flex-col gap-2 md:items-end"
+            >
+              <h2 className="text-[11px] font-bold uppercase tracking-[0.09em] text-[#e5a32b]">
+                Jelajah
+              </h2>
+              <ul className="flex flex-wrap items-center gap-x-7 gap-y-2 text-xs font-bold uppercase tracking-[0.07em]">
+                <li>
+                  <button
+                    type="button"
+                    aria-current={route.name === 'home' ? 'page' : undefined}
+                    onClick={() => goHome('sedang-tayang')}
+                    className={`link-underline-smooth inline-flex min-h-10 items-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#ffc24a] ${route.name === 'home'
+                      ? 'text-[#ffd55a]'
+                      : 'text-[#e4dccb] hover:text-[#ffd55a]'
+                      }`}
+                  >
+                    Sedang Tayang
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    aria-current={route.name === 'upcoming' ? 'page' : undefined}
+                    onClick={() => goUpcoming()}
+                    className={`link-underline-smooth inline-flex min-h-10 items-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#ffc24a] ${route.name === 'upcoming'
+                      ? 'text-[#ffd55a]'
+                      : 'text-[#e4dccb] hover:text-[#ffd55a]'
+                      }`}
+                  >
+                    Segera Hadir
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    aria-current={route.name === 'studios' ? 'page' : undefined}
+                    onClick={() => goStudios()}
+                    className={`link-underline-smooth inline-flex min-h-10 items-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#ffc24a] ${route.name === 'studios'
+                      ? 'text-[#ffd55a]'
+                      : 'text-[#e4dccb] hover:text-[#ffd55a]'
+                      }`}
+                  >
+                    Studio & Lokasi
+                  </button>
+                </li>
+              </ul>
+            </nav>
           </div>
 
-          <nav
-            aria-label="Tautan bawah"
-            className="flex flex-wrap gap-6 text-xs font-bold uppercase tracking-[0.07em] text-[#d7cfbf]"
-          >
-            <button
-              type="button"
-              onClick={() => goHome('sedang-tayang')}
-              className="link-underline-smooth py-0.5 hover:text-[#ffc24a]"
-            >
-              Sedang Tayang
-            </button>
-            <button
-              type="button"
-              onClick={goUpcoming}
-              className="link-underline-smooth py-0.5 hover:text-[#ffc24a]"
-            >
-              Segera Hadir
-            </button>
-            <button
-              type="button"
-              onClick={() => goStudios()}
-              className="link-underline-smooth py-0.5 hover:text-[#ffc24a]"
-            >
-              Studio
-            </button>
-          </nav>
+          {/* Balanced Bottom Meta Row */}
+          <div className="mt-7 flex flex-col justify-between gap-2 border-t border-[#262015] pt-5 text-xs text-[#a89d87] sm:flex-row sm:items-center">
+            <p>© {new Date().getFullYear()} Nontonin</p>
+            <p>Katalog film dan poster didukung oleh TMDB.</p>
+          </div>
         </Reveal>
       </footer>
     </div>

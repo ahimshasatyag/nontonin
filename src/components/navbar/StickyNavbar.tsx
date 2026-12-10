@@ -10,7 +10,8 @@ import {
 import nontoninCrest from '@/assets/nontonin.png'
 import nontoninLogo from '@/assets/nontonin_logo.jpg'
 import { EASE_EXIT, EASE_OUT_EXPO } from '@/components/motion/Reveal'
-import { NavbarSearchDropdown } from '@/features/movies/components/NavbarSearchDropdown'
+import { BOOKMARK_UPDATED_EVENT, readBookmarkedIds } from '@/lib/bookmarks'
+import { NavbarSearchDropdown } from '@/components/navbar/NavbarSearchDropdown'
 import type { StudioFilter } from '@/features/movies/store/useCatalogStore'
 import type { AuthUser } from '@/stores/useAuthStore'
 import type { AppRoute } from '@/stores/useNavigationStore'
@@ -27,6 +28,9 @@ interface StickyNavbarProps {
   authUser: AuthUser | null
   isLoginOpen: boolean
   onOpenLogin: () => void
+  onOpenAccountPage: () => void
+  onOpenBookmarks: () => void
+  onLogout: () => Promise<void> | void
   onGoHome: (section?: 'sedang-tayang') => void
   onGoUpcoming: () => void
   onGoStudios: () => void
@@ -79,6 +83,9 @@ export function StickyNavbar({
   authUser,
   isLoginOpen,
   onOpenLogin,
+  onOpenAccountPage,
+  onOpenBookmarks,
+  onLogout,
   onGoHome,
   onGoUpcoming,
   onGoStudios,
@@ -89,10 +96,20 @@ export function StickyNavbar({
   const [scrolled, setScrolled] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false)
+  const [hoveredAccountAction, setHoveredAccountAction] = useState<
+    'account' | 'bookmarks' | 'logout' | null
+  >(null)
+  const [isSigningOut, setIsSigningOut] = useState(false)
+  const [bookmarkCount, setBookmarkCount] = useState<number>(
+    () => readBookmarkedIds(authUser?.id).length,
+  )
   const [query, setQuery] = useState(catalogQuery)
   const headerRef = useRef<HTMLElement | null>(null)
   const searchBtnRef = useRef<HTMLButtonElement | null>(null)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
+  const accountMenuRef = useRef<HTMLDivElement | null>(null)
+  const accountBtnRef = useRef<HTMLButtonElement | null>(null)
 
   const reduced = useReducedMotion()
   const { scrollY, scrollYProgress } = useScroll()
@@ -117,7 +134,57 @@ export function StickyNavbar({
   useEffect(() => {
     setMobileMenuOpen(false)
     setSearchOpen(false)
+    setAccountMenuOpen(false)
   }, [route])
+
+  useEffect(() => {
+    if (!accountMenuOpen) {
+      setHoveredAccountAction(null)
+    }
+  }, [accountMenuOpen])
+
+  useEffect(() => {
+    if (!authUser) {
+      setAccountMenuOpen(false)
+    }
+  }, [authUser])
+
+  useEffect(() => {
+    const syncCount = () =>
+      setBookmarkCount(readBookmarkedIds(authUser?.id).length)
+    syncCount()
+    window.addEventListener(BOOKMARK_UPDATED_EVENT, syncCount)
+    window.addEventListener('storage', syncCount)
+    return () => {
+      window.removeEventListener(BOOKMARK_UPDATED_EVENT, syncCount)
+      window.removeEventListener('storage', syncCount)
+    }
+  }, [authUser?.id])
+
+  useEffect(() => {
+    if (!accountMenuOpen) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setAccountMenuOpen(false)
+        accountBtnRef.current?.focus()
+      }
+    }
+    const handleOutside = (event: MouseEvent) => {
+      if (
+        accountMenuRef.current &&
+        !accountMenuRef.current.contains(event.target as Node)
+      ) {
+        setAccountMenuOpen(false)
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    document.addEventListener('mousedown', handleOutside)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      document.removeEventListener('mousedown', handleOutside)
+    }
+  }, [accountMenuOpen])
 
   const handleCloseSearch = useCallback(() => {
     setSearchOpen(false)
@@ -183,7 +250,10 @@ export function StickyNavbar({
   }, [mobileMenuOpen])
 
   const isTransparentTop =
-    (route.name === 'home' || route.name === 'movie_detail') && !scrolled
+    (route.name === 'home' ||
+      route.name === 'movie_detail' ||
+      route.name === 'upcoming') &&
+    !scrolled
 
   const activeNavKey =
     route.name === 'upcoming'
@@ -209,7 +279,38 @@ export function StickyNavbar({
   const handleOpenAccount = () => {
     setSearchOpen(false)
     setMobileMenuOpen(false)
+    if (authUser) {
+      setBookmarkCount(readBookmarkedIds(authUser.id).length)
+      setAccountMenuOpen((prev) => !prev)
+      return
+    }
     onOpenLogin()
+  }
+
+  const handleOpenBookmarks = () => {
+    setAccountMenuOpen(false)
+    setMobileMenuOpen(false)
+    setSearchOpen(false)
+    onOpenBookmarks()
+  }
+
+  const handleOpenAccountPage = () => {
+    setAccountMenuOpen(false)
+    setMobileMenuOpen(false)
+    setSearchOpen(false)
+    onOpenAccountPage()
+  }
+
+  const handleLogoutClick = async () => {
+    if (isSigningOut) return
+    setIsSigningOut(true)
+    try {
+      await onLogout()
+    } finally {
+      setIsSigningOut(false)
+      setAccountMenuOpen(false)
+      setMobileMenuOpen(false)
+    }
   }
 
   const iconButtonRestClass = scrolled
@@ -497,14 +598,14 @@ export function StickyNavbar({
               {/* Fixed 44x44 anchor keeps centered nav locked while search box expands smoothly leftward */}
               <div className="relative h-11 w-11 shrink-0">
                 <div
-                  className={`absolute right-0 top-0 z-20 flex h-11 items-center overflow-hidden border transition-[width,background-color,border-color,color,border-radius] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${iconRadiusClass} ${
+                  className={`absolute right-0 top-0 z-20 flex h-11 items-center overflow-hidden border transition-[width,background-color,border-color,color,border-radius,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
                     searchOpen
                       ? scrolled
-                        ? 'w-[calc(100vw-152px)] border-[#ffc24a] bg-[#0e0c09]/92 text-[#f4efe4] md:w-[576px]'
-                        : 'w-[calc(100vw-144px)] border-[#ffc24a] bg-[#12100c] text-[#f4efe4] md:w-[210px] lg:w-[250px] xl:w-[300px]'
+                        ? 'w-[calc(100vw-152px)] rounded-xl border-[#fff6c4]/32 bg-[#16120c]/74 text-[#f4efe4] shadow-[0_14px_34px_rgba(0,0,0,0.54),0_0_0_1px_rgba(255,194,74,0.2),inset_0_1.5px_0_rgba(255,246,196,0.34),inset_0_-1px_0_rgba(255,194,74,0.14)] backdrop-blur-2xl backdrop-saturate-150 md:w-[576px]'
+                        : 'w-[calc(100vw-144px)] rounded-xl border-[#fff6c4]/30 bg-[#16120c]/72 text-[#f4efe4] shadow-[0_14px_34px_rgba(0,0,0,0.52),0_0_0_1px_rgba(255,194,74,0.18),inset_0_1.5px_0_rgba(255,246,196,0.32),inset_0_-1px_0_rgba(255,194,74,0.14)] backdrop-blur-2xl backdrop-saturate-150 md:w-[220px] lg:w-[260px] xl:w-[300px]'
                       : hasActiveFilter
-                        ? 'w-11 border-[#ffc24a] bg-[#12100c]/85 text-[#ffd55a]'
-                        : `w-11 ${iconButtonRestClass}`
+                        ? `${iconRadiusClass} w-11 border-[#ffc24a] bg-[#12100c]/85 text-[#ffd55a]`
+                        : `${iconRadiusClass} w-11 ${iconButtonRestClass}`
                   }`}
                 >
                   <button
@@ -520,6 +621,7 @@ export function StickyNavbar({
                     title="Cari dan filter film (Ctrl+K)"
                     onClick={() => {
                       setMobileMenuOpen(false)
+                      setAccountMenuOpen(false)
                       setSearchOpen((prev) => !prev)
                     }}
                     className={`inline-flex h-11 w-11 shrink-0 items-center justify-center transition-colors duration-150 focus-visible:outline-offset-[-3px] ${
@@ -570,30 +672,247 @@ export function StickyNavbar({
                 </div>
               </div>
 
-              <button
-                type="button"
-                aria-label={accountAriaLabel}
-                aria-haspopup="dialog"
-                aria-expanded={isLoginOpen}
-                title={authUser ? authUser.email : 'Masuk Akun'}
-                onClick={handleOpenAccount}
-                className={`inline-flex min-h-11 min-w-11 items-center justify-center border transition-[background-color,border-color,color,border-radius] duration-300 active:bg-[#241e14] ${iconRadiusClass} ${
-                  isLoginOpen || authUser
-                    ? 'border-[#ffc24a] bg-[#12100c]/85 text-[#ffd55a]'
-                    : iconButtonRestClass
-                }`}
-              >
-                {userInitial ? (
-                  <span
-                    aria-hidden="true"
-                    className="font-display text-lg font-extrabold uppercase leading-none"
-                  >
-                    {userInitial}
-                  </span>
-                ) : (
-                  <AccountGlyph size={17} />
-                )}
-              </button>
+              <div ref={accountMenuRef} className="relative">
+                <button
+                  ref={accountBtnRef}
+                  type="button"
+                  aria-label={accountAriaLabel}
+                  aria-haspopup={authUser ? 'menu' : 'dialog'}
+                  aria-expanded={authUser ? accountMenuOpen : isLoginOpen}
+                  aria-controls={authUser ? 'navbar-account-menu' : undefined}
+                  title={authUser ? authUser.email : 'Masuk Akun'}
+                  onClick={handleOpenAccount}
+                  className={`inline-flex min-h-11 min-w-11 items-center justify-center border transition-[background-color,border-color,color,border-radius] duration-300 active:scale-[0.96] active:bg-[#241e14] ${iconRadiusClass} ${
+                    isLoginOpen || accountMenuOpen || authUser
+                      ? 'border-[#ffc24a] bg-[#12100c]/85 text-[#ffd55a]'
+                      : iconButtonRestClass
+                  }`}
+                >
+                  {userInitial ? (
+                    <span
+                      aria-hidden="true"
+                      className="font-display text-lg font-extrabold uppercase leading-none"
+                    >
+                      {userInitial}
+                    </span>
+                  ) : (
+                    <AccountGlyph size={17} />
+                  )}
+                </button>
+
+                <AnimatePresence>
+                  {authUser && accountMenuOpen && (
+                    <motion.div
+                      id="navbar-account-menu"
+                      role="menu"
+                      aria-label="Menu akun Nontonin"
+                      initial={
+                        reduced
+                          ? { opacity: 0 }
+                          : { opacity: 0, y: -8, scale: 0.96 }
+                      }
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={
+                        reduced
+                          ? { opacity: 0, transition: { duration: 0.08 } }
+                          : {
+                              opacity: 0,
+                              y: -6,
+                              scale: 0.97,
+                              transition: { duration: 0.14, ease: EASE_EXIT },
+                            }
+                      }
+                      transition={{
+                        duration: reduced ? 0.08 : 0.2,
+                        ease: EASE_OUT_EXPO,
+                      }}
+                      className="absolute right-0 top-full z-50 mt-2 w-60 origin-top-right overflow-hidden rounded-2xl border border-[#fff6c4]/22 bg-[#16120c]/74 text-[#f4efe4] shadow-[0_24px_60px_rgba(0,0,0,0.72),0_0_0_1px_rgba(255,194,74,0.12),inset_0_1.5px_0_rgba(255,246,196,0.32),inset_0_-1px_0_rgba(255,194,74,0.12)] backdrop-blur-2xl backdrop-saturate-150"
+                    >
+                      {/* Liquid glass specular sheen */}
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0"
+                        style={{
+                          background:
+                            'radial-gradient(ellipse 80% 42% at 50% 0%, rgba(255, 226, 140, 0.16) 0%, rgba(255, 194, 74, 0.04) 48%, rgba(255, 194, 74, 0) 80%), linear-gradient(155deg, rgba(255, 246, 196, 0.1) 0%, rgba(255, 246, 196, 0.02) 38%, rgba(0, 0, 0, 0.16) 100%)',
+                        }}
+                      />
+
+                      {/* Compact Account Header */}
+                      <div className="relative z-[1] flex items-center gap-3 border-b border-[#fff6c4]/12 px-3.5 py-3">
+                        <span
+                          aria-hidden="true"
+                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#ffc24a]/55 bg-[#1f1a11]/85 font-display text-lg font-extrabold uppercase text-[#ffd55a] shadow-[inset_0_1px_0_rgba(255,246,196,0.28)]"
+                        >
+                          {userInitial}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="truncate font-display text-base font-extrabold uppercase leading-tight text-[#f4efe4]">
+                            {authUser.displayName}
+                          </div>
+                          <div className="truncate text-[11px] text-[#c2b8a3]">
+                            {authUser.email}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Dropdown Actions: Akun, Bookmark & Logout with gliding liquid glass */}
+                      {(() => {
+                        const activeLiquidKey =
+                          hoveredAccountAction ??
+                          (route.name === 'account'
+                            ? 'account'
+                            : route.name === 'bookmarks'
+                              ? 'bookmarks'
+                              : null)
+                        const glassSpring = reduced
+                          ? { duration: 0.01 }
+                          : {
+                              type: 'spring' as const,
+                              stiffness: 420,
+                              damping: 32,
+                              mass: 0.72,
+                            }
+
+                        return (
+                          <div
+                            className="relative z-[1] space-y-0.5 p-1.5"
+                            onMouseLeave={() => setHoveredAccountAction(null)}
+                          >
+                            <motion.button
+                              type="button"
+                              role="menuitem"
+                              onClick={handleOpenAccountPage}
+                              onMouseEnter={() =>
+                                setHoveredAccountAction('account')
+                              }
+                              onFocus={() => setHoveredAccountAction('account')}
+                              whileTap={reduced ? undefined : { scale: 0.97 }}
+                              className={`relative flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-bold uppercase tracking-[0.07em] transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#ffc24a] ${
+                                activeLiquidKey === 'account'
+                                  ? 'text-[#ffd55a]'
+                                  : 'text-[#f4efe4]'
+                              }`}
+                            >
+                              {activeLiquidKey === 'account' && (
+                                <motion.span
+                                  layoutId="navbar-account-liquid-pill"
+                                  aria-hidden="true"
+                                  transition={glassSpring}
+                                  className="pointer-events-none absolute inset-0 rounded-xl border border-[#fff2b8]/28 bg-gradient-to-b from-[#fff2b8]/18 via-[#ffc24a]/11 to-[#ffc24a]/5 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,246,196,0.42),inset_0_-1px_0_rgba(255,194,74,0.14),0_8px_20px_rgba(0,0,0,0.34)]"
+                                />
+                              )}
+                              <span className="relative z-[1] inline-flex items-center gap-2.5">
+                                <AccountGlyph size={15} />
+                                <span>Akun</span>
+                              </span>
+                            </motion.button>
+
+                            <motion.button
+                              type="button"
+                              role="menuitem"
+                              onClick={handleOpenBookmarks}
+                              onMouseEnter={() =>
+                                setHoveredAccountAction('bookmarks')
+                              }
+                              onFocus={() =>
+                                setHoveredAccountAction('bookmarks')
+                              }
+                              whileTap={reduced ? undefined : { scale: 0.97 }}
+                              className={`relative flex min-h-11 w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-bold uppercase tracking-[0.07em] transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#ffc24a] ${
+                                activeLiquidKey === 'bookmarks'
+                                  ? 'text-[#ffd55a]'
+                                  : 'text-[#f4efe4]'
+                              }`}
+                            >
+                              {activeLiquidKey === 'bookmarks' && (
+                                <motion.span
+                                  layoutId="navbar-account-liquid-pill"
+                                  aria-hidden="true"
+                                  transition={glassSpring}
+                                  className="pointer-events-none absolute inset-0 rounded-xl border border-[#fff2b8]/28 bg-gradient-to-b from-[#fff2b8]/18 via-[#ffc24a]/11 to-[#ffc24a]/5 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,246,196,0.42),inset_0_-1px_0_rgba(255,194,74,0.14),0_8px_20px_rgba(0,0,0,0.34)]"
+                                />
+                              )}
+                              <span className="relative z-[1] inline-flex items-center gap-2.5">
+                                <svg
+                                  aria-hidden="true"
+                                  width="15"
+                                  height="15"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="#ffc24a"
+                                  strokeWidth="2.1"
+                                >
+                                  <path d="M6 4h12v17l-6-4-6 4V4z" />
+                                </svg>
+                                <span>Bookmark</span>
+                              </span>
+                              <span
+                                className={`tabular relative z-[1] rounded-md border px-2 py-0.5 text-[10px] font-bold transition-colors duration-200 ${
+                                  activeLiquidKey === 'bookmarks'
+                                    ? 'border-[#ffc24a]/60 bg-[#12100c]/80 text-[#ffd55a]'
+                                    : 'border-[#fff6c4]/18 bg-[#12100c]/70 text-[#ffd55a]'
+                                }`}
+                              >
+                                {bookmarkCount}
+                              </span>
+                            </motion.button>
+
+                            <div
+                              role="separator"
+                              className="my-1.5 border-t border-[#fff6c4]/12"
+                            />
+
+                            <motion.button
+                              type="button"
+                              role="menuitem"
+                              disabled={isSigningOut}
+                              onClick={() => void handleLogoutClick()}
+                              onMouseEnter={() =>
+                                setHoveredAccountAction('logout')
+                              }
+                              onFocus={() => setHoveredAccountAction('logout')}
+                              whileTap={reduced ? undefined : { scale: 0.97 }}
+                              className={`relative flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-bold uppercase tracking-[0.07em] transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-red-400 disabled:opacity-50 ${
+                                activeLiquidKey === 'logout'
+                                  ? 'text-[#ffd8cf]'
+                                  : 'text-[#e8b4a8]'
+                              }`}
+                            >
+                              {activeLiquidKey === 'logout' && (
+                                <motion.span
+                                  layoutId="navbar-account-liquid-pill"
+                                  aria-hidden="true"
+                                  transition={glassSpring}
+                                  className="pointer-events-none absolute inset-0 rounded-xl border border-red-300/30 bg-gradient-to-b from-red-400/22 via-red-500/12 to-red-500/5 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,214,205,0.34),inset_0_-1px_0_rgba(248,113,113,0.14),0_8px_20px_rgba(0,0,0,0.34)]"
+                                />
+                              )}
+                              <span className="relative z-[1] inline-flex items-center gap-2.5">
+                                <svg
+                                  aria-hidden="true"
+                                  width="15"
+                                  height="15"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="2.1"
+                                >
+                                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                                  <polyline points="16 17 21 12 16 7" />
+                                  <line x1="21" y1="12" x2="9" y2="12" />
+                                </svg>
+                                <span>
+                                  {isSigningOut ? 'Keluar...' : 'Logout'}
+                                </span>
+                              </span>
+                            </motion.button>
+                          </div>
+                        )
+                      })()}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
 
               <button
                 type="button"
@@ -606,6 +925,7 @@ export function StickyNavbar({
                 aria-controls="mobile-nav-drawer"
                 onClick={() => {
                   setSearchOpen(false)
+                  setAccountMenuOpen(false)
                   setMobileMenuOpen((prev) => !prev)
                 }}
                 className={`inline-flex min-h-11 min-w-11 items-center justify-center border transition-[background-color,border-color,color,border-radius] duration-300 md:hidden ${iconRadiusClass} ${
@@ -767,23 +1087,52 @@ export function StickyNavbar({
                 })}
 
                 <div className="mt-3 grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false)
-                      setSearchOpen(true)
-                    }}
-                    className="flex min-h-11 items-center justify-center rounded-xl border border-[#fff6c4]/20 bg-[#0b0907]/50 px-3 py-2 text-xs font-bold uppercase tracking-[0.08em] text-[#f4efe4] shadow-[inset_0_1px_0_rgba(255,246,196,0.1)] transition-colors hover:border-[#ffc24a]/80 hover:text-[#ffd55a]"
-                  >
-                    Cari Film
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleOpenAccount}
-                    className="flex min-h-11 items-center justify-center rounded-xl bg-[#ffc24a] px-3 py-2 text-xs font-bold uppercase tracking-[0.08em] text-[#0b0b0b] shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] transition-colors hover:bg-[#ffd55a] active:bg-[#e5a32b]"
-                  >
-                    {authUser ? 'Kelola Akun' : 'Masuk Akun'}
-                  </button>
+                  {authUser ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleOpenAccountPage}
+                        className="flex min-h-11 items-center justify-center rounded-xl border border-[#fff6c4]/20 bg-[#0b0907]/50 px-3 py-2 text-xs font-bold uppercase tracking-[0.08em] text-[#f4efe4] shadow-[inset_0_1px_0_rgba(255,246,196,0.1)] transition-colors hover:border-[#ffc24a]/80 hover:text-[#ffd55a]"
+                      >
+                        Akun
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleOpenBookmarks}
+                        className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#fff6c4]/20 bg-[#0b0907]/50 px-3 py-2 text-xs font-bold uppercase tracking-[0.08em] text-[#ffd55a] shadow-[inset_0_1px_0_rgba(255,246,196,0.1)] transition-colors hover:border-[#ffc24a]/80"
+                      >
+                        <span>Bookmark ({bookmarkCount})</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSigningOut}
+                        onClick={() => void handleLogoutClick()}
+                        className="col-span-2 flex min-h-11 items-center justify-center rounded-xl bg-[#ffc24a] px-3 py-2 text-xs font-bold uppercase tracking-[0.08em] text-[#0b0b0b] shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] transition-colors hover:bg-[#ffd55a] active:bg-[#e5a32b] disabled:opacity-50"
+                      >
+                        {isSigningOut ? 'Keluar...' : 'Logout'}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileMenuOpen(false)
+                          setSearchOpen(true)
+                        }}
+                        className="flex min-h-11 items-center justify-center rounded-xl border border-[#fff6c4]/20 bg-[#0b0907]/50 px-3 py-2 text-xs font-bold uppercase tracking-[0.08em] text-[#f4efe4] shadow-[inset_0_1px_0_rgba(255,246,196,0.1)] transition-colors hover:border-[#ffc24a]/80 hover:text-[#ffd55a]"
+                      >
+                        Cari Film
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleOpenAccount}
+                        className="flex min-h-11 items-center justify-center rounded-xl bg-[#ffc24a] px-3 py-2 text-xs font-bold uppercase tracking-[0.08em] text-[#0b0b0b] shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] transition-colors hover:bg-[#ffd55a] active:bg-[#e5a32b]"
+                      >
+                        Masuk Akun
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             </motion.nav>

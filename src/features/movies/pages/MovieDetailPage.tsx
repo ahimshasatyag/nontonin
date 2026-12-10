@@ -7,7 +7,7 @@ import {
   buildShowtimesForMovie,
   CINEMA_VENUES,
   formatRupiah,
-} from '@/features/booking/data/localSeed'
+} from '@/features/cinema-3d/data/localSeed'
 import { getMovieDetail, getTmdbImageUrl } from '@/lib/tmdb'
 import type { StudioFilter } from '@/features/movies/store/useCatalogStore'
 import type { ShowtimeItem } from '@/types/cinema'

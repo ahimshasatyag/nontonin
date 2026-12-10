@@ -35,8 +35,10 @@ function writeStoredPaymentSession(session: PaymentSessionContext | null) {
 
 export type AppRoute =
   | { name: 'home'; section?: 'sedang-tayang' }
-  | { name: 'upcoming' }
+  | { name: 'upcoming'; onlySaved?: boolean }
   | { name: 'studios'; venueId?: string }
+  | { name: 'bookmarks' }
+  | { name: 'account' }
   | { name: 'movie_detail'; movieId: number }
   | { name: 'seat_selection'; movieId: number; showtimeId: string }
   | { name: 'payment'; bookingId: string }
@@ -51,11 +53,14 @@ interface NavigationState {
   cacheMovies: (movies: TmdbMovieSummary[]) => void
   cacheShowtime: (showtime: ShowtimeItem) => void
   goHome: (section?: 'sedang-tayang') => void
-  goUpcoming: () => void
+  goUpcoming: (options?: { onlySaved?: boolean }) => void
   goStudios: (venueId?: string) => void
+  goBookmarks: () => void
+  goAccount: () => void
   goMovieDetail: (movie: TmdbMovieSummary) => void
   goSeatSelection: (movie: TmdbMovieSummary, showtime: ShowtimeItem) => void
   goPayment: (session: PaymentSessionContext) => void
+  goPaymentByBookingId: (bookingId: string) => void
   syncFromLocation: () => void
 }
 
@@ -69,6 +74,14 @@ function parseRouteFromLocation(): AppRoute {
 
   if (pathname === '/studio') {
     return { name: 'studios' }
+  }
+
+  if (pathname === '/bookmark') {
+    return { name: 'bookmarks' }
+  }
+
+  if (pathname === '/akun') {
+    return { name: 'account' }
   }
 
   if (pathname === '/sedang-tayang') {
@@ -141,14 +154,29 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
       smoothScrollToTop(!alreadyHome)
     }
   },
-  goUpcoming: () => {
+  goUpcoming: (options) => {
     pushPath('/segera-hadir')
-    set({ route: { name: 'upcoming' } })
+    set({
+      route: {
+        name: 'upcoming',
+        onlySaved: Boolean(options?.onlySaved),
+      },
+    })
     smoothScrollToTop(true)
   },
   goStudios: (venueId) => {
     pushPath('/studio')
     set({ route: { name: 'studios', venueId } })
+    smoothScrollToTop(true)
+  },
+  goBookmarks: () => {
+    pushPath('/bookmark')
+    set({ route: { name: 'bookmarks' } })
+    smoothScrollToTop(true)
+  },
+  goAccount: () => {
+    pushPath('/akun')
+    set({ route: { name: 'account' } })
     smoothScrollToTop(true)
   },
   goMovieDetail: (movie) => {
@@ -179,6 +207,13 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
     set({
       paymentSession: session,
       route: { name: 'payment', bookingId: session.bookingId },
+    })
+    smoothScrollToTop(true)
+  },
+  goPaymentByBookingId: (bookingId) => {
+    pushPath(`/pembayaran/${encodeURIComponent(bookingId)}`)
+    set({
+      route: { name: 'payment', bookingId },
     })
     smoothScrollToTop(true)
   },

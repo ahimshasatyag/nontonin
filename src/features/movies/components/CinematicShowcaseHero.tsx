@@ -46,7 +46,7 @@ function StarRating({ voteAverage }: { voteAverage: number }) {
   return (
     <div
       className="inline-flex items-center gap-1"
-      aria-label={`Rating TMDB ${voteAverage.toFixed(1)} dari 10`}
+      aria-label={`Rating ${voteAverage.toFixed(1)} dari 10`}
     >
       {Array.from({ length: 5 }).map((_, i) => (
         <svg
@@ -252,9 +252,9 @@ export function CinematicShowcaseHero({
                 reduced
                   ? { opacity: 0, transition: { duration: 0.1 } }
                   : {
-                      opacity: 0,
-                      transition: { duration: 0.55, ease: CINEMA_EXIT },
-                    }
+                    opacity: 0,
+                    transition: { duration: 0.55, ease: CINEMA_EXIT },
+                  }
               }
               transition={{
                 duration: reduced ? 0.12 : isTransitioningToDetail ? 0.38 : 0.75,
@@ -426,13 +426,13 @@ export function CinematicShowcaseHero({
                             reduced
                               ? { opacity: 0 }
                               : {
-                                  opacity: 0,
-                                  y: direction > 0 ? -36 : 36,
-                                  transition: {
-                                    duration: 0.2,
-                                    ease: CINEMA_EXIT,
-                                  },
-                                }
+                                opacity: 0,
+                                y: direction > 0 ? -36 : 36,
+                                transition: {
+                                  duration: 0.2,
+                                  ease: CINEMA_EXIT,
+                                },
+                              }
                           }
                           transition={{
                             duration: reduced ? 0.08 : 0.42,
@@ -460,13 +460,13 @@ export function CinematicShowcaseHero({
                             reduced
                               ? { opacity: 0 }
                               : {
-                                  opacity: 0,
-                                  y: direction > 0 ? -44 : 44,
-                                  transition: {
-                                    duration: 0.2,
-                                    ease: CINEMA_EXIT,
-                                  },
-                                }
+                                opacity: 0,
+                                y: direction > 0 ? -44 : 44,
+                                transition: {
+                                  duration: 0.2,
+                                  ease: CINEMA_EXIT,
+                                },
+                              }
                           }
                           transition={{
                             duration: reduced ? 0.08 : 0.44,
@@ -495,13 +495,13 @@ export function CinematicShowcaseHero({
                           reduced
                             ? { opacity: 0 }
                             : {
-                                opacity: 0,
-                                y: direction > 0 ? -20 : 20,
-                                transition: {
-                                  duration: 0.2,
-                                  ease: CINEMA_EXIT,
-                                },
-                              }
+                              opacity: 0,
+                              y: direction > 0 ? -20 : 20,
+                              transition: {
+                                duration: 0.2,
+                                ease: CINEMA_EXIT,
+                              },
+                            }
                         }
                         transition={{
                           duration: reduced ? 0.1 : 0.46,
@@ -534,10 +534,10 @@ export function CinematicShowcaseHero({
                       reduced
                         ? { opacity: 0 }
                         : {
-                            opacity: 0,
-                            y: -8,
-                            transition: { duration: 0.16, ease: CINEMA_EXIT },
-                          }
+                          opacity: 0,
+                          y: -8,
+                          transition: { duration: 0.16, ease: CINEMA_EXIT },
+                        }
                     }
                     transition={{
                       duration: reduced ? 0.08 : 0.38,

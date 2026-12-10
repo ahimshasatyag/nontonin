@@ -7,7 +7,7 @@ import {
   formatRupiah,
   getStudioById,
   getStudioSeats,
-} from '@/features/booking/data/localSeed'
+} from '@/features/cinema-3d/data/localSeed'
 import { getTmdbImageUrl } from '@/lib/tmdb'
 import type { ShowtimeItem } from '@/types/cinema'
 import type { TmdbMovieSummary } from '@/types/tmdb'
@@ -80,7 +80,7 @@ export function StudiosPage({
             <p className="mt-3 max-w-[64ch] text-sm leading-relaxed text-[#c2b8a3] md:text-base">
               Pilih lokasi bioskop Nontonin untuk melihat spesifikasi ukuran
               layar, tipe studio, kapasitas kursi, dan jadwal film yang sedang
-              tayang hari ini (data lokasi simulasi lokal).
+              tayang hari ini.
             </p>
           </div>
 

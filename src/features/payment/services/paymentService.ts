@@ -192,6 +192,227 @@ function normalizePaymentRow(row: Record<string, unknown>): PaymentRecord {
   }
 }
 
+export interface UserPaymentHistoryItem {
+  id: string
+  booking_id: string
+  booking_code: string | null
+  order_id: string
+  payment_method: PaymentMethod
+  channel_code: PaymentChannelCode
+  total_amount: number
+  status: PaymentStatus
+  created_at: string
+  paid_at: string | null
+  expires_at: string
+  movie_title: string | null
+  poster_path: string | null
+  studio_name: string | null
+  studio_type: string | null
+  start_time: string | null
+  seat_codes: string[]
+}
+
+function mapHistoryRow(row: Record<string, unknown>): UserPaymentHistoryItem {
+  const amount = Number(row.amount ?? 0)
+  const adminFee = Number(row.admin_fee ?? 0)
+  const booking =
+    row.bookings && typeof row.bookings === 'object'
+      ? (row.bookings as Record<string, unknown>)
+      : null
+  const showtime =
+    booking?.showtimes && typeof booking.showtimes === 'object'
+      ? (booking.showtimes as Record<string, unknown>)
+      : null
+  const movie =
+    showtime?.movies && typeof showtime.movies === 'object'
+      ? (showtime.movies as Record<string, unknown>)
+      : null
+  const studio =
+    showtime?.studios && typeof showtime.studios === 'object'
+      ? (showtime.studios as Record<string, unknown>)
+      : null
+  const rawBookingSeats = Array.isArray(booking?.booking_seats)
+    ? (booking.booking_seats as Array<Record<string, unknown>>)
+    : []
+  const seatCodes = rawBookingSeats
+    .map((bs) => {
+      const seat =
+        bs.seats && typeof bs.seats === 'object'
+          ? (bs.seats as Record<string, unknown>)
+          : null
+      return seat?.seat_code ? String(seat.seat_code) : ''
+    })
+    .filter(Boolean)
+
+  return {
+    id: String(row.id),
+    booking_id: String(row.booking_id),
+    booking_code: booking?.booking_code ? String(booking.booking_code) : null,
+    order_id: String(row.order_id),
+    payment_method: (row.payment_method === 'VIRTUAL_ACCOUNT'
+      ? 'VIRTUAL_ACCOUNT'
+      : 'QRIS') as PaymentMethod,
+    channel_code: String(row.channel_code ?? 'QRIS') as PaymentChannelCode,
+    total_amount:
+      row.total_amount != null ? Number(row.total_amount) : amount + adminFee,
+    status: String(row.status ?? 'PENDING') as PaymentStatus,
+    created_at: String(row.created_at ?? ''),
+    paid_at: row.paid_at ? String(row.paid_at) : null,
+    expires_at: String(row.expires_at ?? ''),
+    movie_title: movie?.title ? String(movie.title) : null,
+    poster_path: movie?.poster_path ? String(movie.poster_path) : null,
+    studio_name: studio?.name ? String(studio.name) : null,
+    studio_type: studio?.studio_type ? String(studio.studio_type) : null,
+    start_time: showtime?.start_time ? String(showtime.start_time) : null,
+    seat_codes: seatCodes,
+  }
+}
+
+/**
+ * Mengambil riwayat pembayaran & detail tiket milik user yang sedang login dari Supabase (RLS).
+ */
+export async function fetchUserPaymentHistory(): Promise<UserPaymentHistoryItem[]> {
+  const supabase = getSupabaseClient()
+  if (!supabase) return []
+
+  const { data: authData } = await supabase.auth.getUser()
+  if (!authData.user) return []
+
+  const joined = await supabase
+    .from('payments')
+    .select(
+      'id, booking_id, order_id, payment_method, channel_code, amount, admin_fee, total_amount, status, created_at, paid_at, expires_at, bookings(booking_code, status, showtimes(start_time, movies(title, poster_path), studios(name, studio_type)), booking_seats(status, seats(seat_code)))',
+    )
+    .eq('user_id', authData.user.id)
+    .order('created_at', { ascending: false })
+    .limit(20)
+
+  if (!joined.error && joined.data) {
+    return joined.data.map((row) => mapHistoryRow(row as Record<string, unknown>))
+  }
+
+  // Fallback jika relasi tabel belum diizinkan RLS
+  const plain = await supabase
+    .from('payments')
+    .select(
+      'id, booking_id, order_id, payment_method, channel_code, amount, admin_fee, total_amount, status, created_at, paid_at, expires_at',
+    )
+    .eq('user_id', authData.user.id)
+    .order('created_at', { ascending: false })
+    .limit(20)
+
+  if (plain.error) {
+    throw new Error(plain.error.message || 'Gagal memuat riwayat transaksi.')
+  }
+
+  return (plain.data ?? []).map((row) =>
+    mapHistoryRow(row as Record<string, unknown>),
+  )
+}
+
+export interface OccupiedSeatsResult {
+  bookedSeatCodes: string[]
+  lockedSeatCodes: string[]
+}
+
+/**
+ * Mengambil status kursi nyata dari database Supabase (BOOKED = sudah lunas/dibeli,
+ * LOCKED = sedang menunggu pembayaran aktif) lewat Edge Function `get-occupied-seats`,
+ * agar berlaku lintas akun tanpa bergantung pada data simulasi acak.
+ */
+export async function fetchOccupiedSeatsForShowtime(params: {
+  tmdbMovieId?: number
+  movieTitle?: string
+  studioName: string
+  studioType: string
+}): Promise<OccupiedSeatsResult> {
+  const supabase = getSupabaseClient()
+  if (!supabase) {
+    return { bookedSeatCodes: [], lockedSeatCodes: [] }
+  }
+
+  try {
+    const { data, error } = await supabase.functions.invoke<{
+      bookedSeatCodes?: string[]
+      lockedSeatCodes?: string[]
+    }>('get-occupied-seats', {
+      body: {
+        tmdb_movie_id: params.tmdbMovieId,
+        movie_title: params.movieTitle,
+        studio_name: params.studioName,
+        studio_type: params.studioType,
+      },
+    })
+
+    if (!error && data) {
+      return {
+        bookedSeatCodes: Array.isArray(data.bookedSeatCodes)
+          ? data.bookedSeatCodes.map((c) => String(c).trim().toUpperCase()).filter(Boolean)
+          : [],
+        lockedSeatCodes: Array.isArray(data.lockedSeatCodes)
+          ? data.lockedSeatCodes.map((c) => String(c).trim().toUpperCase()).filter(Boolean)
+          : [],
+      }
+    }
+  } catch {
+    // Fallback ke riwayat pembayaran milik user aktif
+  }
+
+  // Fallback jika Edge Function sementara tidak terjangkau: baca dari payments SETTLED milik user
+  try {
+    const history = await fetchUserPaymentHistory()
+    const booked = new Set<string>()
+    const locked = new Set<string>()
+    const nowMs = Date.now()
+    const normTitle = params.movieTitle?.trim().toLowerCase()
+    const normStudioName = params.studioName.trim().toLowerCase()
+    const normStudioType = params.studioType.trim().toUpperCase()
+
+    for (const item of history) {
+      if (
+        normTitle &&
+        item.movie_title &&
+        item.movie_title.trim().toLowerCase() !== normTitle
+      ) {
+        continue
+      }
+      if (
+        item.studio_name &&
+        item.studio_name.trim().toLowerCase() !== normStudioName
+      ) {
+        continue
+      }
+      if (
+        item.studio_type &&
+        item.studio_type.trim().toUpperCase() !== normStudioType
+      ) {
+        continue
+      }
+
+      if (item.status === 'SETTLED') {
+        for (const code of item.seat_codes) {
+          if (code) booked.add(code.trim().toUpperCase())
+        }
+      } else if (
+        item.status === 'PENDING' &&
+        Date.parse(item.expires_at) > nowMs
+      ) {
+        for (const code of item.seat_codes) {
+          const upper = code.trim().toUpperCase()
+          if (upper && !booked.has(upper)) locked.add(upper)
+        }
+      }
+    }
+
+    return {
+      bookedSeatCodes: Array.from(booked),
+      lockedSeatCodes: Array.from(locked),
+    }
+  } catch {
+    return { bookedSeatCodes: [], lockedSeatCodes: [] }
+  }
+}
+
 /**
  * Mengambil pembayaran aktif (PENDING / SETTLED) milik user untuk booking_id dari tabel public.payments.
  */
@@ -226,31 +447,31 @@ function buildBookingProvisionPayload(session: PaymentSessionContext) {
   const seats =
     session.seatDetails && session.seatDetails.length > 0
       ? session.seatDetails.map((s) => ({
-          row_label: s.rowLabel,
-          seat_number: s.seatNumber,
-          grid_row: s.gridRow,
-          grid_col: s.gridCol,
-          pos_x: s.posX,
-          pos_y: s.posY,
-          pos_z: s.posZ,
-          rot_y: s.rotY,
-          seat_type: s.seatType,
-          price_modifier: s.priceModifier,
-          seat_price: basePrice + s.priceModifier,
-        }))
+        row_label: s.rowLabel,
+        seat_number: s.seatNumber,
+        grid_row: s.gridRow,
+        grid_col: s.gridCol,
+        pos_x: s.posX,
+        pos_y: s.posY,
+        pos_z: s.posZ,
+        rot_y: s.rotY,
+        seat_type: s.seatType,
+        price_modifier: s.priceModifier,
+        seat_price: basePrice + s.priceModifier,
+      }))
       : session.seatCodes.map((code, idx) => ({
-          row_label: code.replace(/\d+/g, '') || 'E',
-          seat_number: Number(code.replace(/\D+/g, '')) || idx + 1,
-          grid_row: idx + 1,
-          grid_col: idx + 1,
-          pos_x: 0,
-          pos_y: 1,
-          pos_z: 8,
-          rot_y: 0,
-          seat_type: 'REGULAR',
-          price_modifier: 0,
-          seat_price: basePrice,
-        }))
+        row_label: code.replace(/\d+/g, '') || 'E',
+        seat_number: Number(code.replace(/\D+/g, '')) || idx + 1,
+        grid_row: idx + 1,
+        grid_col: idx + 1,
+        pos_x: 0,
+        pos_y: 1,
+        pos_z: 8,
+        rot_y: 0,
+        seat_type: 'REGULAR',
+        price_modifier: 0,
+        seat_price: basePrice,
+      }))
 
   return {
     booking_code: session.bookingCode,
@@ -439,7 +660,7 @@ export function subscribeToPaymentRealtime(
   const supabase = getSupabaseClient()
   if (!supabase) {
     callbacks.onStatusChange?.(false)
-    return () => {}
+    return () => { }
   }
 
   const channel = supabase

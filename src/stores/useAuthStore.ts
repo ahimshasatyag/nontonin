@@ -34,6 +34,7 @@ interface AuthState {
     email: string,
     password: string,
   ) => Promise<SignUpResult>
+  updateDisplayName: (displayName: string) => Promise<void>
   signOut: () => Promise<void>
 }
 
@@ -274,6 +275,47 @@ export const useAuthStore = create<AuthState>((set) => ({
     writeLocalUser(nextUser)
     set({ user: nextUser, isHydrated: true })
     return { user: nextUser, needsConfirmation: false }
+  },
+
+  updateDisplayName: async (displayName) => {
+    const cleanName = displayName.trim()
+    if (!cleanName) {
+      throw new Error('Nama tampilan tidak boleh kosong.')
+    }
+    const supabase = getSupabaseClient()
+    if (supabase) {
+      const { data, error } = await supabase.auth.updateUser({
+        data: { full_name: cleanName },
+      })
+      if (error) {
+        throw new Error(error.message || 'Gagal memperbarui nama akun.')
+      }
+      if (data.user?.email) {
+        set({
+          user: {
+            id: data.user.id,
+            email: data.user.email,
+            displayName: cleanName,
+            source: 'supabase',
+          },
+        })
+      }
+      return
+    }
+
+    set((state) => {
+      if (!state.user) return state
+      const updatedUser: AuthUser = {
+        ...state.user,
+        displayName: cleanName,
+      }
+      writeLocalUser(updatedUser)
+      const accounts = readLocalAccounts().map((acc) =>
+        acc.id === updatedUser.id ? { ...acc, displayName: cleanName } : acc,
+      )
+      writeLocalAccounts(accounts)
+      return { user: updatedUser }
+    })
   },
 
   signOut: async () => {

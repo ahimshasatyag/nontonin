@@ -10,27 +10,29 @@ import {
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import {
-  buildSimulatedStatusMap,
   formatRupiah,
   getStudioById,
   getStudioSeats,
   LOCAL_STUDIOS,
-} from '@/features/booking/data/localSeed'
+} from '@/features/cinema-3d/data/localSeed'
 import {
   calculateSeatComfort,
   findBestAvailableSeat,
 } from '@/features/cinema-3d/utils/seatComfort'
 import {
-  BTN_AMBER,
   BTN_TOGGLE_ACTIVE,
   BTN_TOGGLE_IDLE,
 } from '@/components/ui/buttonStyles'
-import { useBookingStore } from '@/features/booking/store/useBookingStore'
+import { useBookingStore } from '@/features/cinema-3d/store/useBookingStore'
 import { useCinemaStore } from '@/features/cinema-3d/store/useCinemaStore'
-import type { SeatItem, StudioConfig } from '@/types/cinema'
+import {
+  fetchOccupiedSeatsForShowtime,
+  isSupabasePaymentMode,
+} from '@/features/payment/services/paymentService'
+import type { SeatItem, SeatStatus, StudioConfig } from '@/types/cinema'
 
 const COLOR_AVAILABLE = new THREE.Color('#4a3e2b')
-const COLOR_BOOKED = new THREE.Color('#221d16')
+const COLOR_BOOKED = new THREE.Color('#dc2626')
 const COLOR_LOCKED = new THREE.Color('#7f5510')
 const COLOR_SELECTED = new THREE.Color('#ffc24a')
 const COLOR_POV = new THREE.Color('#ffd55a')
@@ -212,16 +214,16 @@ function SeatInstances({ seats }: { seats: SeatItem[] }) {
       const isHovered = hoveredSeatId === seat.id
 
       let target = COLOR_AVAILABLE
-      if (isPov) {
-        target = COLOR_POV
-      } else if (isSelected) {
-        target = COLOR_SELECTED
-      } else if (isHovered && status === 'AVAILABLE') {
-        target = COLOR_HOVER
-      } else if (status === 'BOOKED') {
+      if (status === 'BOOKED') {
         target = COLOR_BOOKED
       } else if (status === 'LOCKED') {
         target = COLOR_LOCKED
+      } else if (isPov) {
+        target = COLOR_POV
+      } else if (isSelected) {
+        target = COLOR_SELECTED
+      } else if (isHovered) {
+        target = COLOR_HOVER
       }
 
       const curr = currentColorsRef.current[i]
@@ -253,6 +255,9 @@ function SeatInstances({ seats }: { seats: SeatItem[] }) {
         if (event.instanceId === undefined) return
         const seat = seats[event.instanceId]
         if (!seat) return
+        const status =
+          useBookingStore.getState().seatStatusMap[seat.id] ?? 'AVAILABLE'
+        if (status !== 'AVAILABLE') return
         useCinemaStore.getState().focusSeatPov(seat)
         useBookingStore.getState().toggleSeat(seat)
       }}
@@ -260,9 +265,23 @@ function SeatInstances({ seats }: { seats: SeatItem[] }) {
         event.stopPropagation()
         if (event.instanceId === undefined) return
         const seat = seats[event.instanceId]
-        if (seat) useCinemaStore.getState().setHoveredSeat(seat.id)
+        if (!seat) return
+        const status =
+          useBookingStore.getState().seatStatusMap[seat.id] ?? 'AVAILABLE'
+        if (typeof document !== 'undefined') {
+          document.body.style.cursor =
+            status === 'AVAILABLE' ? 'pointer' : 'not-allowed'
+        }
+        if (status === 'AVAILABLE') {
+          useCinemaStore.getState().setHoveredSeat(seat.id)
+        } else {
+          useCinemaStore.getState().setHoveredSeat(null)
+        }
       }}
       onPointerOut={() => {
+        if (typeof document !== 'undefined') {
+          document.body.style.cursor = ''
+        }
         useCinemaStore.getState().setHoveredSeat(null)
       }}
     >
@@ -482,7 +501,7 @@ function SightlineFallbackCanvas({
         }}
       />
       <p className="mt-5 text-xs text-[#c2b8a3]">
-        Mode pratinjau sudut geometris 2D (WebGL tidak aktif di peramban ini).
+        Mode pratinjau sudut geometris 2D.
       </p>
     </div>
   )
@@ -490,16 +509,22 @@ function SightlineFallbackCanvas({
 
 interface CinemaPovDemoProps {
   studioId?: number
+  movieId?: number
   movieTitle?: string
+  showtimeKey?: string
   showtimeLabel?: string
+  timeLabel?: string
   compact?: boolean
   seedNumber?: number
 }
 
 export function CinemaPovDemo({
   studioId,
+  movieId,
   movieTitle,
+  showtimeKey,
   showtimeLabel,
+  timeLabel,
   compact = false,
   seedNumber = 101,
 }: CinemaPovDemoProps) {
@@ -519,6 +544,8 @@ export function CinemaPovDemo({
   const seatStatusMap = useBookingStore((s) => s.seatStatusMap)
   const selectedSeatIds = useBookingStore((s) => s.selectedSeatIds)
   const initStatusMap = useBookingStore((s) => s.initStatusMap)
+  const markSeatsStatus = useBookingStore((s) => s.markSeatsStatus)
+  const recordBookedSeats = useBookingStore((s) => s.recordBookedSeats)
   const toggleSeat = useBookingStore((s) => s.toggleSeat)
 
   const [webglReady] = useState<boolean>(() => {
@@ -534,19 +561,111 @@ export function CinemaPovDemo({
   })
 
   useEffect(() => {
+    let active = true
     const nextStudio = getStudioById(effectiveStudioId)
     const nextSeats = getStudioSeats(effectiveStudioId)
-    const nextStatusMap = buildSimulatedStatusMap(
-      nextSeats,
-      seedNumber + effectiveStudioId,
-    )
+
+    // Semua kursi default AVAILABLE (tidak ada kursi merah/terkunci acak palsu).
+    // Status BOOKED (merah) dan LOCKED (dikunci) diambil dari database Supabase yang nyata.
+    const nextStatusMap: Record<number, SeatStatus> = {}
+    for (const seat of nextSeats) {
+      nextStatusMap[seat.id] = 'AVAILABLE'
+    }
+
+    const useSupabase = isSupabasePaymentMode()
+
+    // Pada mode lokal tanpa Supabase, gunakan catatan kursi lunas lokal per jadwal
+    if (!useSupabase && showtimeKey) {
+      const persistedCodes =
+        useBookingStore.getState().bookedSeatCodesByShowtime[showtimeKey] ?? []
+      if (persistedCodes.length > 0) {
+        const codeSet = new Set(persistedCodes.map((c) => c.toUpperCase()))
+        for (const seat of nextSeats) {
+          if (codeSet.has(seat.seatCode.toUpperCase())) {
+            nextStatusMap[seat.id] = 'BOOKED'
+          }
+        }
+      }
+    }
+
     setLayout(nextStudio, nextSeats)
     initStatusMap(nextStatusMap)
     const best = findBestAvailableSeat(nextSeats, nextStudio, nextStatusMap)
     if (best) {
       focusSeatPov(best.seat)
     }
-  }, [effectiveStudioId, seedNumber, setLayout, initStatusMap, focusSeatPov])
+
+    // Ambil status kursi nyata (BOOKED = lunas, LOCKED = sedang dibayar) dari Supabase
+    if (useSupabase && (movieId || movieTitle)) {
+      void fetchOccupiedSeatsForShowtime({
+        tmdbMovieId: movieId,
+        movieTitle,
+        studioName: nextStudio.name,
+        studioType: nextStudio.studioType,
+      }).then(({ bookedSeatCodes, lockedSeatCodes }) => {
+        if (!active) return
+        const bookedSet = new Set(bookedSeatCodes.map((c) => c.toUpperCase()))
+        const lockedSet = new Set(lockedSeatCodes.map((c) => c.toUpperCase()))
+
+        const bookedIds: number[] = []
+        const lockedIds: number[] = []
+        const updatedMap: Record<number, SeatStatus> = { ...nextStatusMap }
+
+        for (const seat of nextSeats) {
+          const upperCode = seat.seatCode.toUpperCase()
+          if (bookedSet.has(upperCode)) {
+            bookedIds.push(seat.id)
+            updatedMap[seat.id] = 'BOOKED'
+          } else if (lockedSet.has(upperCode)) {
+            lockedIds.push(seat.id)
+            updatedMap[seat.id] = 'LOCKED'
+          }
+        }
+
+        if (showtimeKey && bookedSeatCodes.length > 0) {
+          recordBookedSeats(showtimeKey, bookedSeatCodes)
+        }
+        if (lockedIds.length > 0) {
+          markSeatsStatus(lockedIds, 'LOCKED')
+        }
+        if (bookedIds.length > 0) {
+          markSeatsStatus(bookedIds, 'BOOKED')
+        }
+
+        const unavailableIds = new Set([...bookedIds, ...lockedIds])
+        const currentPov = useCinemaStore.getState().povSeat
+        if (currentPov && unavailableIds.has(currentPov.id)) {
+          const fallbackBest = findBestAvailableSeat(
+            nextSeats,
+            nextStudio,
+            updatedMap,
+          )
+          if (fallbackBest) {
+            focusSeatPov(fallbackBest.seat)
+          }
+        }
+      })
+    }
+
+    return () => {
+      active = false
+      if (typeof document !== 'undefined') {
+        document.body.style.cursor = ''
+      }
+    }
+  }, [
+    effectiveStudioId,
+    seedNumber,
+    showtimeKey,
+    movieId,
+    movieTitle,
+    timeLabel,
+    setLayout,
+    initStatusMap,
+    markSeatsStatus,
+    recordBookedSeats,
+    focusSeatPov,
+  ])
 
   const activeStudio = studio ?? getStudioById(effectiveStudioId)
   const comfort = useMemo(() => {
@@ -578,15 +697,6 @@ export function CinemaPovDemo({
     [selectedSeats, activeStudio.basePrice],
   )
 
-  const handlePickBestSeat = () => {
-    const best = findBestAvailableSeat(seats, activeStudio, seatStatusMap)
-    if (!best) return
-    focusSeatPov(best.seat)
-    if (!selectedSeatIds.includes(best.seat.id)) {
-      toggleSeat(best.seat)
-    }
-  }
-
   return (
     <div className="space-y-5">
       {!studioId && (
@@ -594,7 +704,7 @@ export function CinemaPovDemo({
           <div
             className="flex flex-wrap gap-2"
             role="group"
-            aria-label="Pilih simulasi studio"
+            aria-label="Pilih studio"
           >
             {LOCAL_STUDIOS.map((st) => {
               const isCurrent = st.id === effectiveStudioId
@@ -603,11 +713,10 @@ export function CinemaPovDemo({
                   key={st.id}
                   type="button"
                   onClick={() => setActiveStudioId(st.id)}
-                  className={`min-h-10 border px-3.5 py-2 text-xs font-bold uppercase tracking-[0.07em] transition-colors ${
-                    isCurrent
-                      ? 'border-[#ffc24a] bg-[#ffc24a] text-[#0b0b0b]'
-                      : 'border-[#3b311f] bg-[#1b1812] text-[#f4efe4] hover:border-[#c88a1e]'
-                  }`}
+                  className={`min-h-10 border px-3.5 py-2 text-xs font-bold uppercase tracking-[0.07em] transition-colors ${isCurrent
+                    ? 'border-[#ffc24a] bg-[#ffc24a] text-[#0b0b0b]'
+                    : 'border-[#3b311f] bg-[#1b1812] text-[#f4efe4] hover:border-[#c88a1e]'
+                    }`}
                 >
                   {st.name} · {st.studioType}
                 </button>
@@ -621,16 +730,14 @@ export function CinemaPovDemo({
       )}
 
       <div
-        className={`grid grid-cols-1 gap-5 ${
-          compact ? '' : 'lg:grid-cols-12'
-        }`}
+        className={`grid grid-cols-1 gap-5 ${compact ? '' : 'lg:grid-cols-12'
+          }`}
       >
         {/* 3D Seat-POV Viewport */}
         <div className={compact ? '' : 'lg:col-span-7'}>
           <div
-            className={`relative overflow-hidden border border-[#3b311f] bg-[#100d09] ${
-              compact ? 'h-[270px] sm:h-[310px]' : 'h-[330px] sm:h-[430px]'
-            }`}
+            className={`relative overflow-hidden border border-[#3b311f] bg-[#100d09] ${compact ? 'h-[270px] sm:h-[310px]' : 'h-[330px] sm:h-[430px]'
+              }`}
           >
             {webglReady ? (
               <WebGLErrorBoundary
@@ -666,20 +773,18 @@ export function CinemaPovDemo({
                   onClick={() => {
                     if (povSeat) focusSeatPov(povSeat)
                   }}
-                  className={`${
-                    cameraMode === 'POV' ? BTN_TOGGLE_ACTIVE : BTN_TOGGLE_IDLE
-                  } inline-flex min-h-9 items-center justify-center px-3 text-[11px] font-bold uppercase tracking-[0.06em]`}
+                  className={`${cameraMode === 'POV' ? BTN_TOGGLE_ACTIVE : BTN_TOGGLE_IDLE
+                    } inline-flex min-h-9 items-center justify-center px-3 text-[11px] font-bold uppercase tracking-[0.06em]`}
                 >
-                  <span className="relative z-[1]">POV Kursi</span>
+                  <span className="relative z-[1]">Kursi</span>
                 </button>
                 <button
                   type="button"
                   onClick={resetOverview}
-                  className={`${
-                    cameraMode === 'OVERVIEW'
-                      ? BTN_TOGGLE_ACTIVE
-                      : BTN_TOGGLE_IDLE
-                  } inline-flex min-h-9 items-center justify-center px-3 text-[11px] font-bold uppercase tracking-[0.06em]`}
+                  className={`${cameraMode === 'OVERVIEW'
+                    ? BTN_TOGGLE_ACTIVE
+                    : BTN_TOGGLE_IDLE
+                    } inline-flex min-h-9 items-center justify-center px-3 text-[11px] font-bold uppercase tracking-[0.06em]`}
                 >
                   <span className="relative z-[1]">Tampak Studio</span>
                 </button>
@@ -706,26 +811,12 @@ export function CinemaPovDemo({
               </div>
             )}
           </div>
-
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={handlePickBestSeat}
-              className={`${BTN_AMBER} inline-flex min-h-11 items-center px-5 py-2.5 text-xs font-bold uppercase tracking-[0.08em]`}
-            >
-              <span className="relative z-[1]">Pilihkan Kursi Terbaik</span>
-            </button>
-            <span className="text-xs text-[#c2b8a3]">
-              Klik kursi di layar 3D atau denah 2D untuk menggeser pandangan mata.
-            </span>
-          </div>
         </div>
 
         {/* Synchronized 2D Seat Map (fits all 12 columns cleanly at 390px) */}
         <div
-          className={`flex flex-col justify-between border border-[#332b1c] bg-[#1b1812] p-3 sm:p-4 ${
-            compact ? '' : 'lg:col-span-5'
-          }`}
+          className={`flex flex-col justify-between border border-[#332b1c] bg-[#1b1812] p-3 sm:p-4 ${compact ? '' : 'lg:col-span-5'
+            }`}
         >
           <div>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#2d2518] pb-2.5">
@@ -776,10 +867,10 @@ export function CinemaPovDemo({
                             'border-[#4a3d26] bg-[#2a2317] text-[#f4efe4] hover:border-[#ffc24a]'
                           if (status === 'BOOKED') {
                             cellClass =
-                              'border-[#241e15] bg-[#14110d] text-[#6d6558]'
+                              'cursor-not-allowed border-red-500/80 bg-red-900/80 text-red-100'
                           } else if (status === 'LOCKED') {
                             cellClass =
-                              'border-[#6e4a0d] bg-[#36260b] text-[#e5a32b]'
+                              'cursor-not-allowed border-[#6e4a0d] bg-[#36260b] text-[#e5a32b]'
                           } else if (isSelected) {
                             cellClass =
                               'border-[#ffd55a] bg-[#ffc24a] text-[#0b0b0b] font-extrabold'
@@ -793,17 +884,32 @@ export function CinemaPovDemo({
                               key={seat.id}
                               type="button"
                               disabled={status !== 'AVAILABLE'}
-                              aria-label={`Kursi ${seat.seatCode}, tipe ${seat.seatType}, status ${status}, harga ${formatRupiah(price)}`}
+                              aria-label={
+                                status === 'BOOKED'
+                                  ? `Kursi ${seat.seatCode} sudah dibeli dan tidak tersedia`
+                                  : `Kursi ${seat.seatCode}, tipe ${seat.seatType}, status ${status}, harga ${formatRupiah(price)}`
+                              }
+                              title={
+                                status === 'BOOKED'
+                                  ? 'Kursi sudah dibeli (Lunas)'
+                                  : status === 'LOCKED'
+                                    ? 'Kursi sedang dikunci'
+                                    : undefined
+                              }
                               aria-pressed={isSelected}
-                              onMouseEnter={() => setHoveredSeat(seat.id)}
+                              onMouseEnter={() => {
+                                if (status === 'AVAILABLE') {
+                                  setHoveredSeat(seat.id)
+                                }
+                              }}
                               onMouseLeave={() => setHoveredSeat(null)}
                               onClick={() => {
+                                if (status !== 'AVAILABLE') return
                                 focusSeatPov(seat)
                                 toggleSeat(seat)
                               }}
-                              className={`tabular flex h-6 w-[21px] items-center justify-center border text-[9px] font-bold transition-colors sm:h-7 sm:w-7 sm:text-[10px] ${cellClass} ${
-                                isPov ? 'ring-1 ring-[#ffd55a] ring-offset-1 ring-offset-[#1b1812]' : ''
-                              }`}
+                              className={`tabular flex h-6 w-[21px] items-center justify-center border text-[9px] font-bold transition-colors sm:h-7 sm:w-7 sm:text-[10px] ${cellClass} ${isPov && status === 'AVAILABLE' ? 'ring-1 ring-[#ffd55a] ring-offset-1 ring-offset-[#1b1812]' : ''
+                                }`}
                             >
                               {seat.seatType === 'WHEELCHAIR' ? 'W' : seat.seatNumber}
                             </button>
@@ -831,8 +937,8 @@ export function CinemaPovDemo({
                 Dikunci
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-3 w-3 border border-[#241e15] bg-[#14110d]" />
-                Terisi
+                <span className="h-3 w-3 border border-red-500/80 bg-red-900/80" />
+                Sudah Dibeli
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="tabular font-bold text-[#e5a32b]">W</span>

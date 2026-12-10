@@ -1,11 +1,11 @@
 import { useMemo } from 'react'
-import { buildShowtimesForMovie } from '@/features/booking/data/localSeed'
+import { buildShowtimesForMovie } from '@/features/cinema-3d/data/localSeed'
 import {
   CinematicShowcaseHero,
   type ShowcaseMovieEntry,
 } from '@/features/movies/components/CinematicShowcaseHero'
 import { HomeStudioClassSection } from '@/features/movies/components/HomeStudioClassSection'
-import { HomeUpcomingPreviewSection } from '@/features/movies/components/HomeUpcomingPreviewSection'
+import { HomeUpcomingPreviewSection } from '@/features/upcoming/components/HomeUpcomingPreviewSection'
 import { HomeVenueScheduleSection } from '@/features/movies/components/HomeVenueScheduleSection'
 import { useCatalogStore } from '@/features/movies/store/useCatalogStore'
 import type { ShowtimeItem } from '@/types/cinema'
