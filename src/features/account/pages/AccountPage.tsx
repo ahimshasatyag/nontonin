@@ -13,6 +13,10 @@ import {
   fetchUserPaymentHistory,
   type UserPaymentHistoryItem,
 } from '@/features/payment/services/paymentService'
+import {
+  buildTicketFromHistoryItem,
+  useTicketStore,
+} from '@/features/ticket/store/useTicketStore'
 import { BOOKMARK_UPDATED_EVENT, readBookmarkedIds } from '@/lib/bookmarks'
 import { getTmdbImageUrl } from '@/lib/tmdb'
 import { useAuthStore } from '@/stores/useAuthStore'
@@ -86,6 +90,7 @@ export function AccountPage({
 }: AccountPageProps) {
   const reduced = Boolean(useReducedMotion())
   const authUser = useAuthStore((s) => s.user)
+  const setActiveTicket = useTicketStore((s) => s.setActiveTicket)
   const updateDisplayName = useAuthStore((s) => s.updateDisplayName)
   const signOut = useAuthStore((s) => s.signOut)
 
@@ -1379,9 +1384,12 @@ export function AccountPage({
                               <div className="pt-1">
                                 <button
                                   type="button"
-                                  onClick={() =>
+                                  onClick={() => {
+                                    setActiveTicket(
+                                      buildTicketFromHistoryItem(ticket),
+                                    )
                                     onOpenPaymentByBookingId(ticket.booking_id)
-                                  }
+                                  }}
                                   className={`${BTN_DARK_FILL} inline-flex min-h-9 items-center px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.07em]`}
                                 >
                                   <span className="relative z-[1]">

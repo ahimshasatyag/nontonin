@@ -32,6 +32,11 @@ import {
   syncPaymentStatusFromGateway,
 } from '@/features/payment/services/paymentService'
 import { getTmdbImageUrl } from '@/lib/tmdb'
+import {
+  buildTicketFromPayment,
+  isTicketIncomplete,
+  useTicketStore,
+} from '@/features/ticket/store/useTicketStore'
 import { useAuthStore } from '@/stores/useAuthStore'
 import type {
   PaymentChannelCode,
@@ -46,6 +51,7 @@ interface PaymentPageProps {
   onBackToSeats: () => void
   onGoHome: () => void
   onOpenLogin: () => void
+  onOpenTicket?: (bookingId?: string) => void
 }
 
 type CreateButtonState = 'idle' | 'loading' | 'success' | 'error'
@@ -81,10 +87,12 @@ export function PaymentPage({
   onBackToSeats,
   onGoHome,
   onOpenLogin,
+  onOpenTicket,
 }: PaymentPageProps) {
   const reduced = Boolean(useReducedMotion())
   const authUser = useAuthStore((s) => s.user)
   const markSeatsStatus = useBookingStore((s) => s.markSeatsStatus)
+  const setActiveTicket = useTicketStore((s) => s.setActiveTicket)
   const recordBookedSeats = useBookingStore((s) => s.recordBookedSeats)
 
   const markSessionSeatsBooked = useCallback(() => {
@@ -717,7 +725,23 @@ export function PaymentPage({
                   <div className="mt-7 flex flex-wrap gap-3 border-t border-[#332b1c] pt-5 print:hidden">
                     <button
                       type="button"
-                      onClick={() => window.print()}
+                      onClick={() => {
+                        const cached = useTicketStore.getState().activeTicket
+                        const hasCompleteCached =
+                          cached &&
+                          cached.bookingId === payment.booking_id &&
+                          !isTicketIncomplete(cached)
+                        if (session || !hasCompleteCached) {
+                          setActiveTicket(
+                            buildTicketFromPayment(session, payment),
+                          )
+                        }
+                        if (onOpenTicket) {
+                          onOpenTicket(payment.booking_id)
+                        } else {
+                          window.print()
+                        }
+                      }}
                       className={`${BTN_AMBER} inline-flex min-h-11 items-center px-6 py-2.5 text-xs font-bold uppercase tracking-[0.08em]`}
                     >
                       <span className="relative z-[1]">Cetak E-Ticket</span>

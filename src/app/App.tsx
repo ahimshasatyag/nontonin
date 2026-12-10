@@ -13,6 +13,7 @@ import { HomePage } from '@/features/movies/pages/HomePage'
 import { MovieDetailPage } from '@/features/movies/pages/MovieDetailPage'
 import { UpcomingPage } from '@/features/upcoming/pages/UpcomingPage'
 import { PaymentPage } from '@/features/payment/pages/PaymentPage'
+import { TicketPrintPage } from '@/features/ticket/pages/TicketPrintPage'
 import { smoothScrollToElement, useSmoothScroll } from '@/hooks/useSmoothScroll'
 import {
   getNowPlayingEnOverviews,
@@ -58,6 +59,7 @@ export function App() {
   const goSeatSelection = useNavigationStore((s) => s.goSeatSelection)
   const goPayment = useNavigationStore((s) => s.goPayment)
   const goPaymentByBookingId = useNavigationStore((s) => s.goPaymentByBookingId)
+  const goTicket = useNavigationStore((s) => s.goTicket)
   const syncFromLocation = useNavigationStore((s) => s.syncFromLocation)
 
   useEffect(() => {
@@ -186,7 +188,9 @@ export function App() {
         ? `seat-${route.movieId}-${route.showtimeId}`
         : route.name === 'payment'
           ? `payment-${route.bookingId}`
-          : route.name
+          : route.name === 'ticket'
+            ? `ticket-${route.bookingId ?? 'preview'}`
+            : route.name
 
   const activeSeatMovie =
     route.name === 'seat_selection'
@@ -208,26 +212,28 @@ export function App() {
   return (
     <div className="flex min-h-screen flex-col bg-[#12100c] text-[#f4efe4]">
       <AnimatePresence>{!bootDone ? <BootSplash progress={bootProgress} /> : null}</AnimatePresence>
-      <StickyNavbar
-        route={route}
-        nowPlaying={nowPlaying}
-        upcoming={upcoming}
-        isLoading={isLoading}
-        catalogQuery={catalogQuery}
-        catalogStudio={catalogStudio}
-        authUser={authUser}
-        isLoginOpen={loginModalOpen}
-        onOpenLogin={() => setLoginModalOpen(true)}
-        onOpenAccountPage={goAccount}
-        onOpenBookmarks={goBookmarks}
-        onLogout={signOut}
-        onGoHome={goHome}
-        onGoUpcoming={() => goUpcoming()}
-        onGoStudios={() => goStudios()}
-        onOpenMovieDetail={goMovieDetail}
-        onPickShowtime={goSeatSelection}
-        onApplyCatalogFilter={handleApplyCatalogFilter}
-      />
+      <div className="print:hidden">
+        <StickyNavbar
+          route={route}
+          nowPlaying={nowPlaying}
+          upcoming={upcoming}
+          isLoading={isLoading}
+          catalogQuery={catalogQuery}
+          catalogStudio={catalogStudio}
+          authUser={authUser}
+          isLoginOpen={loginModalOpen}
+          onOpenLogin={() => setLoginModalOpen(true)}
+          onOpenAccountPage={goAccount}
+          onOpenBookmarks={goBookmarks}
+          onLogout={signOut}
+          onGoHome={goHome}
+          onGoUpcoming={() => goUpcoming()}
+          onGoStudios={() => goStudios()}
+          onOpenMovieDetail={goMovieDetail}
+          onPickShowtime={goSeatSelection}
+          onApplyCatalogFilter={handleApplyCatalogFilter}
+        />
+      </div>
 
       <LoginModalDialog
         isOpen={loginModalOpen}
@@ -358,6 +364,27 @@ export function App() {
                   }}
                   onGoHome={() => goHome('sedang-tayang')}
                   onOpenLogin={() => setLoginModalOpen(true)}
+                  onOpenTicket={goTicket}
+                />
+              )}
+
+              {route.name === 'ticket' && (
+                <TicketPrintPage
+                  bookingId={route.bookingId}
+                  paymentSession={paymentSession}
+                  onBack={() => {
+                    if (route.bookingId) {
+                      if (paymentSession?.bookingId === route.bookingId) {
+                        goPayment(paymentSession)
+                      } else {
+                        goPaymentByBookingId(route.bookingId)
+                      }
+                    } else if (window.history.length > 1) {
+                      window.history.back()
+                    } else {
+                      goHome('sedang-tayang')
+                    }
+                  }}
                 />
               )}
             </motion.div>
@@ -365,7 +392,7 @@ export function App() {
         )}
       </main>
 
-      <footer className="border-t border-[#2d2518] bg-[#0d0b08] text-[#f4efe4]">
+      <footer className="border-t border-[#2d2518] bg-[#0d0b08] text-[#f4efe4] print:hidden">
         <Reveal
           y={16}
           className="mx-auto max-w-[1380px] px-5 py-9 md:px-10 md:py-10"

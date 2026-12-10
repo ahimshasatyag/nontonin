@@ -240,7 +240,12 @@ function mapHistoryRow(row: Record<string, unknown>): UserPaymentHistoryItem {
         bs.seats && typeof bs.seats === 'object'
           ? (bs.seats as Record<string, unknown>)
           : null
-      return seat?.seat_code ? String(seat.seat_code) : ''
+      if (!seat) return ''
+      if (seat.seat_code) return String(seat.seat_code)
+      if (seat.row_label && seat.seat_number != null) {
+        return `${String(seat.row_label)}${String(seat.seat_number)}`
+      }
+      return ''
     })
     .filter(Boolean)
 
@@ -281,7 +286,7 @@ export async function fetchUserPaymentHistory(): Promise<UserPaymentHistoryItem[
   const joined = await supabase
     .from('payments')
     .select(
-      'id, booking_id, order_id, payment_method, channel_code, amount, admin_fee, total_amount, status, created_at, paid_at, expires_at, bookings(booking_code, status, showtimes(start_time, movies(title, poster_path), studios(name, studio_type)), booking_seats(status, seats(seat_code)))',
+      'id, booking_id, order_id, payment_method, channel_code, amount, admin_fee, total_amount, status, created_at, paid_at, expires_at, bookings(booking_code, status, showtimes(start_time, movies(title, poster_path), studios(name, studio_type)), booking_seats(status, seats(seat_code, row_label, seat_number)))',
     )
     .eq('user_id', authData.user.id)
     .order('created_at', { ascending: false })
@@ -308,6 +313,48 @@ export async function fetchUserPaymentHistory(): Promise<UserPaymentHistoryItem[
   return (plain.data ?? []).map((row) =>
     mapHistoryRow(row as Record<string, unknown>),
   )
+}
+
+/**
+ * Mengambil detail tiket lengkap (film, studio, jam tayang, kursi, kode booking) dari Supabase berdasarkan booking_id.
+ */
+export async function fetchTicketDetailByBookingId(
+  bookingId: string,
+): Promise<UserPaymentHistoryItem | null> {
+  const supabase = getSupabaseClient()
+  if (!supabase || !bookingId) return null
+
+  const { data: authData } = await supabase.auth.getUser()
+  if (!authData.user) return null
+
+  const joined = await supabase
+    .from('payments')
+    .select(
+      'id, booking_id, order_id, payment_method, channel_code, amount, admin_fee, total_amount, status, created_at, paid_at, expires_at, bookings(booking_code, status, showtimes(start_time, movies(title, poster_path), studios(name, studio_type)), booking_seats(status, seats(seat_code, row_label, seat_number)))',
+    )
+    .eq('booking_id', bookingId)
+    .eq('user_id', authData.user.id)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  if (!joined.error && joined.data) {
+    return mapHistoryRow(joined.data as Record<string, unknown>)
+  }
+
+  const plain = await supabase
+    .from('payments')
+    .select(
+      'id, booking_id, order_id, payment_method, channel_code, amount, admin_fee, total_amount, status, created_at, paid_at, expires_at',
+    )
+    .eq('booking_id', bookingId)
+    .eq('user_id', authData.user.id)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  if (plain.error || !plain.data) return null
+  return mapHistoryRow(plain.data as Record<string, unknown>)
 }
 
 export interface OccupiedSeatsResult {

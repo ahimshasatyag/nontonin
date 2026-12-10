@@ -42,6 +42,7 @@ export type AppRoute =
   | { name: 'movie_detail'; movieId: number }
   | { name: 'seat_selection'; movieId: number; showtimeId: string }
   | { name: 'payment'; bookingId: string }
+  | { name: 'ticket'; bookingId?: string }
 
 interface NavigationState {
   route: AppRoute
@@ -61,6 +62,7 @@ interface NavigationState {
   goSeatSelection: (movie: TmdbMovieSummary, showtime: ShowtimeItem) => void
   goPayment: (session: PaymentSessionContext) => void
   goPaymentByBookingId: (bookingId: string) => void
+  goTicket: (bookingId?: string) => void
   syncFromLocation: () => void
 }
 
@@ -107,6 +109,18 @@ function parseRouteFromLocation(): AppRoute {
     return {
       name: 'payment',
       bookingId: decodeURIComponent(paymentMatch[1]),
+    }
+  }
+
+  if (pathname === '/tiket' || pathname === '/ticket') {
+    return { name: 'ticket' }
+  }
+
+  const ticketMatch = pathname.match(/^\/(?:tiket|ticket)\/([^/]+)$/)
+  if (ticketMatch) {
+    return {
+      name: 'ticket',
+      bookingId: decodeURIComponent(ticketMatch[1]),
     }
   }
 
@@ -214,6 +228,13 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
     pushPath(`/pembayaran/${encodeURIComponent(bookingId)}`)
     set({
       route: { name: 'payment', bookingId },
+    })
+    smoothScrollToTop(true)
+  },
+  goTicket: (bookingId) => {
+    pushPath(bookingId ? `/tiket/${encodeURIComponent(bookingId)}` : '/tiket')
+    set({
+      route: { name: 'ticket', bookingId },
     })
     smoothScrollToTop(true)
   },
