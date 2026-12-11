@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { getTmdbImageUrl } from '@/lib/tmdb'
 import type { StudioFilter } from '@/features/movies/store/useCatalogStore'
 import { useNavigationStore } from '@/stores/useNavigationStore'
@@ -24,9 +23,6 @@ interface CinematicShowcaseHeroProps {
   onOpenMovieDetail: (movie: TmdbMovieSummary) => void
   onPickShowtime: (movie: TmdbMovieSummary, showtime: ShowtimeItem) => void
 }
-
-const CINEMA_EASE = [0.22, 1, 0.36, 1] as const
-const CINEMA_EXIT = [0.4, 0, 0.2, 1] as const
 
 function padTwo(num: number): string {
   return String(num).padStart(2, '0')
@@ -70,24 +66,6 @@ function StarRating({ voteAverage }: { voteAverage: number }) {
   )
 }
 
-const posterCardVariants = {
-  enter: (dir: number) => ({
-    opacity: 0,
-    x: dir > 0 ? 72 : -72,
-    scale: 0.96,
-  }),
-  center: {
-    opacity: 1,
-    x: 0,
-    scale: 1,
-  },
-  exit: (dir: number) => ({
-    opacity: 0,
-    x: dir > 0 ? -72 : 72,
-    scale: 0.96,
-  }),
-}
-
 export function CinematicShowcaseHero({
   entries,
   totalBeforeFilter,
@@ -114,7 +92,9 @@ export function CinematicShowcaseHero({
   const [hasSwitchedSlide, setHasSwitchedSlide] = useState(false)
   const [isTransitioningToDetail, setIsTransitioningToDetail] = useState(false)
   const detailTimerRef = useRef<number | null>(null)
-  const reduced = useReducedMotion()
+  const reduced =
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
   const hasActiveFilter =
     studioFilter !== 'ALL' || searchQuery.trim().length > 0
@@ -216,12 +196,13 @@ export function CinematicShowcaseHero({
 
   const backdropPath =
     activeEntry?.movie.backdrop_path ?? activeEntry?.movie.poster_path
+  const backdropUrl300 = getTmdbImageUrl(backdropPath, 'w300')
   const backdropUrl780 = getTmdbImageUrl(backdropPath, 'w780')
   const backdropUrl1280 = getTmdbImageUrl(backdropPath, 'w1280')
-  const backdropSrc = backdropUrl780 ?? backdropUrl1280
+  const backdropSrc = backdropUrl780 ?? backdropUrl1280 ?? backdropUrl300
   const backdropSrcSet =
-    backdropUrl780 && backdropUrl1280
-      ? `${backdropUrl780} 780w, ${backdropUrl1280} 1280w`
+    backdropUrl300 && backdropUrl780 && backdropUrl1280
+      ? `${backdropUrl300} 300w, ${backdropUrl780} 780w, ${backdropUrl1280} 1280w`
       : undefined
   const genres = activeEntry ? getGenreLabels(activeEntry.movie.genre_ids) : []
 
@@ -233,56 +214,37 @@ export function CinematicShowcaseHero({
     <section
       id="sedang-tayang"
       aria-label="Sedang Tayang Hari Ini"
-      className="relative min-h-[680px] overflow-hidden bg-[#0e0c09] pt-[84px] text-[#f4efe4] md:min-h-[760px] md:pt-[96px]"
+      className="relative min-h-[1120px] overflow-hidden bg-[#0e0c09] pt-[84px] text-[#f4efe4] sm:min-h-[860px] lg:min-h-[760px] md:pt-[96px]"
     >
       {/* Full-bleed cross-fading TMDB backdrop (stays unbroken when entering Detail Film) */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-        <AnimatePresence mode="sync" initial={false}>
-          {backdropSrc && activeEntry && (
-            <motion.img
-              key={activeEntry.movie.id}
-              src={backdropSrc}
-              srcSet={backdropSrcSet}
-              sizes="100vw"
-              alt=""
-              width={1280}
-              height={720}
-              loading="eager"
-              decoding="async"
-              fetchPriority="high"
-              initial={
-                !hasSwitchedSlide
-                  ? false
-                  : reduced
-                    ? { opacity: 0.78, scale: 1 }
-                    : { opacity: 0, scale: 1.05 }
-              }
-              animate={{
-                opacity: isTransitioningToDetail ? 0.8 : 0.72,
-                scale: isTransitioningToDetail ? 1.04 : 1,
-              }}
-              exit={
-                reduced
-                  ? { opacity: 0, transition: { duration: 0.1 } }
-                  : {
-                    opacity: 0,
-                    transition: { duration: 0.55, ease: CINEMA_EXIT },
-                  }
-              }
-              transition={{
-                duration: reduced ? 0.12 : isTransitioningToDetail ? 0.38 : 0.75,
-                ease: CINEMA_EASE,
-              }}
-              className="absolute inset-0 h-full w-full object-cover object-center will-change-transform"
-            />
-          )}
-        </AnimatePresence>
+        {backdropSrc && activeEntry && (
+          <img
+            key={activeEntry.movie.id}
+            src={backdropSrc}
+            srcSet={backdropSrcSet}
+            sizes="(max-width: 767px) 220px, 100vw"
+            alt=""
+            width={1280}
+            height={720}
+            loading="eager"
+            decoding="async"
+            fetchPriority="auto"
+            className={`absolute inset-0 h-full w-full object-cover object-center transition-[transform,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              hasSwitchedSlide ? 'nontonin-hero-backdrop-in' : ''
+            } ${
+              isTransitioningToDetail
+                ? 'scale-[1.04] opacity-80'
+                : 'scale-100 opacity-[0.72]'
+            }`}
+          />
+        )}
 
         {/* Cinematic dark gradient vignettes that open smoothly as Detail Film enters */}
-        <motion.div
-          animate={{ opacity: isTransitioningToDetail ? 0.72 : 1 }}
-          transition={{ duration: reduced ? 0.08 : 0.32, ease: CINEMA_EASE }}
-          className="absolute inset-0"
+        <div
+          className={`absolute inset-0 transition-opacity duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            isTransitioningToDetail ? 'opacity-[0.72]' : 'opacity-100'
+          }`}
           style={{
             background:
               'linear-gradient(90deg, rgba(12,10,8,0.94) 0%, rgba(12,10,8,0.78) 38%, rgba(12,10,8,0.42) 68%, rgba(12,10,8,0.68) 100%)',
@@ -325,8 +287,8 @@ export function CinematicShowcaseHero({
                 Memuat daftar film sedang tayang dari TMDB Indonesia...
               </p>
             </div>
-            <div className="grid grid-cols-3 gap-4 lg:col-span-7">
-              {Array.from({ length: 3 }).map((_, idx) => (
+            <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:col-span-7 lg:grid-cols-4">
+              {Array.from({ length: 4 }).map((_, idx) => (
                 <div
                   key={`hero-sk-${idx}`}
                   className="aspect-[2/3] w-full border border-[#2c2417] bg-[#1b1812]/80"
@@ -381,18 +343,12 @@ export function CinematicShowcaseHero({
         {activeEntry && (
           <div className="grid flex-1 grid-cols-1 items-end gap-10 lg:grid-cols-12 lg:gap-8">
             {/* LEFT: Active Movie Spotlight, Split-Digit Counter & Actions */}
-            <motion.div
-              initial={false}
-              animate={
+            <div
+              className={`flex flex-col justify-between gap-6 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:col-span-5 lg:pb-2 ${
                 isTransitioningToDetail
-                  ? { opacity: 0, x: -28 }
-                  : { opacity: 1, x: 0 }
-              }
-              transition={{
-                duration: reduced ? 0.08 : isTransitioningToDetail ? 0.26 : 0.48,
-                ease: isTransitioningToDetail ? CINEMA_EXIT : CINEMA_EASE,
-              }}
-              className="flex flex-col justify-between gap-6 lg:col-span-5 lg:pb-2"
+                  ? '-translate-x-7 opacity-0'
+                  : 'translate-x-0 opacity-100'
+              }`}
             >
               {/* Top Status Row */}
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -426,152 +382,83 @@ export function CinematicShowcaseHero({
                   >
                     {/* Tens digit: only rolls when tens changes (09 -> 10) */}
                     <span className="relative inline-block overflow-hidden py-1">
-                      <AnimatePresence mode="wait" initial={false}>
-                        <motion.span
-                          key={`tens-${tensDigit}`}
-                          initial={
-                            reduced
-                              ? { opacity: 0.9 }
-                              : { opacity: 0, y: direction > 0 ? 36 : -36 }
-                          }
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={
-                            reduced
-                              ? { opacity: 0 }
-                              : {
-                                opacity: 0,
-                                y: direction > 0 ? -36 : 36,
-                                transition: {
-                                  duration: 0.2,
-                                  ease: CINEMA_EXIT,
-                                },
-                              }
-                          }
-                          transition={{
-                            duration: reduced ? 0.08 : 0.42,
-                            ease: CINEMA_EASE,
-                          }}
-                          className="inline-block"
-                        >
-                          {tensDigit}
-                        </motion.span>
-                      </AnimatePresence>
+                      <span
+                        key={`tens-${tensDigit}`}
+                        className={`inline-block ${
+                          hasSwitchedSlide
+                            ? direction > 0
+                              ? 'nontonin-slide-up-in'
+                              : 'nontonin-slide-down-in'
+                            : ''
+                        }`}
+                      >
+                        {tensDigit}
+                      </span>
                     </span>
 
                     {/* Ones digit: rolls smoothly on every slide change */}
                     <span className="relative inline-block overflow-hidden py-1">
-                      <AnimatePresence mode="wait" initial={false}>
-                        <motion.span
-                          key={`ones-${safeIdx}-${onesDigit}`}
-                          initial={
-                            reduced
-                              ? { opacity: 0.9 }
-                              : { opacity: 0, y: direction > 0 ? 44 : -44 }
-                          }
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={
-                            reduced
-                              ? { opacity: 0 }
-                              : {
-                                opacity: 0,
-                                y: direction > 0 ? -44 : 44,
-                                transition: {
-                                  duration: 0.2,
-                                  ease: CINEMA_EXIT,
-                                },
-                              }
-                          }
-                          transition={{
-                            duration: reduced ? 0.08 : 0.44,
-                            ease: CINEMA_EASE,
-                          }}
-                          className="inline-block"
-                        >
-                          {onesDigit}
-                        </motion.span>
-                      </AnimatePresence>
+                      <span
+                        key={`ones-${safeIdx}-${onesDigit}`}
+                        className={`inline-block ${
+                          hasSwitchedSlide
+                            ? direction > 0
+                              ? 'nontonin-slide-up-in'
+                              : 'nontonin-slide-down-in'
+                            : ''
+                        }`}
+                      >
+                        {onesDigit}
+                      </span>
                     </span>
                   </div>
 
                   {/* Masked Movie Title & Genres */}
                   <div className="min-w-0 flex-1 overflow-hidden pt-1">
-                    <AnimatePresence mode="wait" initial={false}>
-                      <motion.div
-                        key={activeEntry.movie.id}
-                        initial={
-                          reduced
-                            ? { opacity: 0.9 }
-                            : { opacity: 0, y: direction > 0 ? 24 : -24 }
-                        }
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={
-                          reduced
-                            ? { opacity: 0 }
-                            : {
-                              opacity: 0,
-                              y: direction > 0 ? -20 : 20,
-                              transition: {
-                                duration: 0.2,
-                                ease: CINEMA_EXIT,
-                              },
-                            }
-                        }
-                        transition={{
-                          duration: reduced ? 0.1 : 0.46,
-                          ease: CINEMA_EASE,
-                        }}
-                      >
-                        <h1 className="font-display line-clamp-3 text-[clamp(2.1rem,3.4vw,3.3rem)] font-extrabold uppercase leading-[0.98] tracking-[-0.015em] text-[#f4efe4]">
-                          {activeEntry.movie.title}
-                        </h1>
-                        {genres.length > 0 && (
-                          <p className="mt-2 text-xs text-[#d7cfbf]">
-                            <span className="font-semibold text-[#c2b8a3]">
-                              Genre:{' '}
-                            </span>
-                            {genres.join(', ')}
-                          </p>
-                        )}
-                      </motion.div>
-                    </AnimatePresence>
+                    <div
+                      key={activeEntry.movie.id}
+                      className={
+                        hasSwitchedSlide
+                          ? direction > 0
+                            ? 'nontonin-slide-up-in'
+                            : 'nontonin-slide-down-in'
+                          : undefined
+                      }
+                    >
+                      <h1 className="font-display line-clamp-3 text-[clamp(2.1rem,3.4vw,3.3rem)] font-extrabold uppercase leading-[0.98] tracking-[-0.015em] text-[#f4efe4]">
+                        {activeEntry.movie.title}
+                      </h1>
+                      {genres.length > 0 && (
+                        <p className="mt-2 text-xs text-[#d7cfbf]">
+                          <span className="font-semibold text-[#c2b8a3]">
+                            Genre:{' '}
+                          </span>
+                          {genres.join(', ')}
+                        </p>
+                      )}
+                    </div>
                   </div>
                 </div>
 
                 {/* Rating + Studio Format Badges */}
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.div
-                    key={`meta-${activeEntry.movie.id}`}
-                    initial={reduced ? { opacity: 0.9 } : { opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={
-                      reduced
-                        ? { opacity: 0 }
-                        : {
-                          opacity: 0,
-                          y: -8,
-                          transition: { duration: 0.16, ease: CINEMA_EXIT },
-                        }
-                    }
-                    transition={{
-                      duration: reduced ? 0.08 : 0.38,
-                      delay: reduced ? 0 : 0.05,
-                      ease: CINEMA_EASE,
-                    }}
-                    className="mt-4 flex flex-wrap items-center gap-3"
-                  >
-                    <StarRating voteAverage={activeEntry.movie.vote_average} />
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {availableFormats.map((fmt) => (
-                        <span
-                          key={fmt}
-                          className="border border-[#f4efe4]/30 bg-[#12100c]/60 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.06em] text-[#f4efe4]"
-                        >
-                          {fmt}
-                        </span>
-                      ))}
-                    </div>
-                  </motion.div>
-                </AnimatePresence>
+                <div
+                  key={`meta-${activeEntry.movie.id}`}
+                  className={`mt-4 flex flex-wrap items-center gap-3 ${
+                    hasSwitchedSlide ? 'nontonin-route-in' : ''
+                  }`}
+                >
+                  <StarRating voteAverage={activeEntry.movie.vote_average} />
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {availableFormats.map((fmt) => (
+                      <span
+                        key={fmt}
+                        className="border border-[#f4efe4]/30 bg-[#12100c]/60 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.06em] text-[#f4efe4]"
+                      >
+                        {fmt}
+                      </span>
+                    ))}
+                  </div>
+                </div>
               </div>
 
               {/* Primary CTA (Pesan Kursi) + Secondary CTA (Detail Film) */}
@@ -626,21 +513,15 @@ export function CinematicShowcaseHero({
                   </span>
                 </button>
               </div>
-            </motion.div>
+            </div>
 
             {/* RIGHT: Smooth Horizontal Numbered Poster Reel + Circular Prev/Next Controls */}
-            <motion.div
-              initial={false}
-              animate={
+            <div
+              className={`flex flex-col gap-5 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:col-span-7 ${
                 isTransitioningToDetail
-                  ? { opacity: 0, x: 56 }
-                  : { opacity: 1, x: 0 }
-              }
-              transition={{
-                duration: reduced ? 0.08 : isTransitioningToDetail ? 0.26 : 0.52,
-                ease: isTransitioningToDetail ? CINEMA_EXIT : CINEMA_EASE,
-              }}
-              className="flex flex-col gap-5 lg:col-span-7"
+                  ? 'translate-x-14 opacity-0'
+                  : 'translate-x-0 opacity-100'
+              }`}
             >
               <div className="flex items-center justify-between gap-4 border-b border-[#f4efe4]/18 pb-2.5">
                 <div className="flex items-center gap-2 text-xs font-semibold text-[#d7cfbf]">
@@ -658,47 +539,26 @@ export function CinematicShowcaseHero({
               {/* Smooth Horizontal Sliding Poster Deck */}
               <div className="overflow-hidden py-0.5">
                 <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4">
-                  <AnimatePresence
-                    mode="popLayout"
-                    initial={false}
-                    custom={direction}
-                  >
-                    {queueCards.map(({ entry, index }) => {
-                      const posterUrl185 = getTmdbImageUrl(
-                        entry.movie.poster_path,
-                        'w185',
-                      )
-                      const posterUrl342 = getTmdbImageUrl(
-                        entry.movie.poster_path,
-                        'w342',
-                      )
-                      const posterUrl = posterUrl185 ?? posterUrl342
-                      const posterSrcSet =
-                        posterUrl185 && posterUrl342
-                          ? `${posterUrl185} 185w, ${posterUrl342} 342w`
-                          : undefined
-                      return (
-                        <motion.button
-                          key={entry.movie.id}
-                          layout={reduced ? false : 'position'}
-                          custom={direction}
-                          variants={reduced ? undefined : posterCardVariants}
-                          initial="enter"
-                          animate="center"
-                          exit="exit"
-                          transition={{
-                            layout: {
-                              duration: reduced ? 0.08 : 0.5,
-                              ease: CINEMA_EASE,
-                            },
-                            duration: reduced ? 0.08 : 0.46,
-                            ease: CINEMA_EASE,
-                          }}
-                          type="button"
-                          onClick={() => handleSelectMovieIndex(index)}
-                          aria-label={`Pilih film ${padTwo(index + 1)} ${entry.movie.title}`}
-                          className="group flex flex-col text-left"
-                        >
+                  {queueCards.map(({ entry, index }, cardIdx) => {
+                    const posterUrl = getTmdbImageUrl(
+                      entry.movie.poster_path,
+                      'w185',
+                    )
+                    const isAboveFoldCard = cardIdx < 2
+                    return (
+                      <button
+                        key={entry.movie.id}
+                        type="button"
+                        onClick={() => handleSelectMovieIndex(index)}
+                        aria-label={`Pilih film ${padTwo(index + 1)} ${entry.movie.title}`}
+                        className={`group flex flex-col text-left ${
+                          hasSwitchedSlide
+                            ? direction > 0
+                              ? 'nontonin-card-in-next'
+                              : 'nontonin-card-in-prev'
+                            : ''
+                        }`}
+                      >
                           <span className="tabular mb-1.5 text-xs font-bold tracking-[0.08em] text-[#d7cfbf] transition-colors group-hover:text-[#ffc24a]">
                             {padTwo(index + 1)}
                           </span>
@@ -706,12 +566,11 @@ export function CinematicShowcaseHero({
                             {posterUrl ? (
                               <img
                                 src={posterUrl}
-                                srcSet={posterSrcSet}
-                                sizes="(max-width: 640px) 44vw, 180px"
                                 alt={`Poster ${entry.movie.title}`}
                                 width={185}
                                 height={278}
-                                loading="lazy"
+                                loading={isAboveFoldCard ? 'eager' : 'lazy'}
+                                fetchPriority={cardIdx === 0 ? 'high' : 'low'}
                                 decoding="async"
                                 className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.05]"
                               />
@@ -726,10 +585,9 @@ export function CinematicShowcaseHero({
                               </div>
                             </div>
                           </div>
-                        </motion.button>
+                        </button>
                       )
                     })}
-                  </AnimatePresence>
                 </div>
               </div>
 
@@ -781,19 +639,15 @@ export function CinematicShowcaseHero({
                   aria-hidden="true"
                   className="hidden h-[2px] flex-1 overflow-hidden bg-[#f4efe4]/18 sm:block"
                 >
-                  <motion.div
-                    className="h-full bg-[#ffc24a]"
-                    animate={{
+                  <div
+                    className="h-full bg-[#ffc24a] transition-[width] duration-[450ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+                    style={{
                       width: `${((safeIdx + 1) / Math.max(1, entries.length)) * 100}%`,
-                    }}
-                    transition={{
-                      duration: reduced ? 0.08 : 0.45,
-                      ease: CINEMA_EASE,
                     }}
                   />
                 </div>
               </div>
-            </motion.div>
+            </div>
           </div>
         )}
       </div>

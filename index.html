@@ -7,30 +7,37 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="preconnect" href="https://image.tmdb.org" crossorigin />
   <link rel="dns-prefetch" href="https://image.tmdb.org" />
-  <link rel="preload" href="/fonts/barlow-condensed-800-latin.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
   <meta name="description"
     content="Nontonin: periksa sudut pandang layar bioskop 3D dan skor kenyamanan kursi sebelum kamu memesan tiket." />
   <title>Nontonin</title>
-  <style>html,body{background:#12100c;color:#f4efe4;margin:0}</style>
+  <style>html,body{background:#12100c;color:#f4efe4;margin:0;font-family:Archivo,system-ui,-apple-system,sans-serif}</style>
   <script>
     (function () {
       var p = location.pathname;
       if (p !== '/' && p !== '/sedang-tayang') return;
       var url = '/api/tmdb?endpoint=%2Fmovie%2Fnow_playing&language=id-ID&region=ID&page=1';
+      var preloadImg = function (href, priority) {
+        var l = document.createElement('link');
+        l.rel = 'preload';
+        l.as = 'image';
+        if (priority) l.fetchPriority = priority;
+        l.href = href;
+        document.head.appendChild(l);
+      };
       window.__NONTONIN_NOW_PLAYING__ = fetch(url, { headers: { Accept: 'application/json' } })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {
-          var first = d && Array.isArray(d.results) ? d.results[0] : null;
-          var imgPath = first && (first.backdrop_path || first.poster_path);
-          if (imgPath) {
-            var size = window.innerWidth < 768 ? 'w780' : 'w1280';
-            var l = document.createElement('link');
-            l.rel = 'preload';
-            l.as = 'image';
-            l.fetchPriority = 'high';
-            l.href = 'https://image.tmdb.org/t/p/' + size + imgPath;
-            document.head.appendChild(l);
+          var list = d && Array.isArray(d.results) ? d.results : [];
+          if (window.innerWidth < 768) {
+            if (list[1] && list[1].poster_path) {
+              preloadImg('https://image.tmdb.org/t/p/w185' + list[1].poster_path, 'high');
+            }
+          } else {
+            var first = list[0];
+            var imgPath = first && (first.backdrop_path || first.poster_path);
+            if (imgPath) {
+              preloadImg('https://image.tmdb.org/t/p/w1280' + imgPath, 'high');
+            }
           }
           return d;
         })

@@ -102,32 +102,36 @@ export function HomePage({
         onPickShowtime={onPickShowtime}
       />
 
-      <Suspense fallback={<div className="min-h-[680px] bg-[#12100c]" />}>
-        <HomeVenueScheduleSection
-          nowPlaying={nowPlaying}
-          isLoading={isLoading}
-          onOpenMovieDetail={onOpenMovieDetail}
-          onPickShowtime={onPickShowtime}
-          onGoStudios={onGoStudios}
-        />
+      {nowPlaying.length > 0 ? (
+        <Suspense fallback={<div className="min-h-[680px] bg-[#12100c]" />}>
+          <HomeVenueScheduleSection
+            nowPlaying={nowPlaying}
+            isLoading={isLoading}
+            onOpenMovieDetail={onOpenMovieDetail}
+            onPickShowtime={onPickShowtime}
+            onGoStudios={onGoStudios}
+          />
 
-        <HomeStudioClassSection
-          onFilterByStudio={(studioType) => {
-            setStudioFilter(studioType)
-            document
-              .getElementById('sedang-tayang')
-              ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-          }}
-          onGoStudios={onGoStudios}
-        />
+          <HomeStudioClassSection
+            onFilterByStudio={(studioType) => {
+              setStudioFilter(studioType)
+              document
+                .getElementById('sedang-tayang')
+                ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }}
+            onGoStudios={onGoStudios}
+          />
 
-        <HomeUpcomingPreviewSection
-          movies={upcoming}
-          isLoading={isLoading && upcoming.length === 0}
-          onInspectMovie={onOpenMovieDetail}
-          onGoUpcoming={onGoUpcoming}
-        />
-      </Suspense>
+          <HomeUpcomingPreviewSection
+            movies={upcoming}
+            isLoading={isLoading && upcoming.length === 0}
+            onInspectMovie={onOpenMovieDetail}
+            onGoUpcoming={onGoUpcoming}
+          />
+        </Suspense>
+      ) : (
+        <div className="min-h-[680px] bg-[#12100c]" />
+      )}
     </div>
   )
 }

@@ -1,6 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { EASE_EXIT, EASE_OUT_EXPO, Reveal } from '@/components/motion/Reveal'
+import { Reveal } from '@/components/motion/Reveal'
 import { buildShowtimesForMovie } from '@/features/cinema-3d/data/localSeed'
 import { StickyNavbar } from '@/components/navbar/StickyNavbar'
 import { HomePage } from '@/features/movies/pages/HomePage'
@@ -82,7 +81,6 @@ export function App() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [loginModalOpen, setLoginModalOpen] = useState(false)
   const [hasOpenedLogin, setHasOpenedLogin] = useState(false)
-  const reduced = useReducedMotion()
 
   const openLoginModal = useCallback(() => {
     setHasOpenedLogin(true)
@@ -137,21 +135,27 @@ export function App() {
       setIsUpcomingLoading(true)
       setErrorMessage(null)
 
-      // Fetch upcoming independently so Hero LCP never waits for upcoming catalog.
-      const upcomingPromise = getUpcomingMovies(signal)
-        .then((upcomingList) => {
-          if (signal?.aborted) return
-          setUpcoming(upcomingList)
-          cacheMovies(upcomingList)
-        })
-        .catch(() => {
-          // Handled gracefully by empty state if upcoming fails
-        })
-        .finally(() => {
-          if (!signal?.aborted) {
-            setIsUpcomingLoading(false)
-          }
-        })
+      const fetchUpcoming = () =>
+        getUpcomingMovies(signal)
+          .then((upcomingList) => {
+            if (signal?.aborted) return
+            setUpcoming(upcomingList)
+            cacheMovies(upcomingList)
+          })
+          .catch(() => {
+            // Handled gracefully by empty state if upcoming fails
+          })
+          .finally(() => {
+            if (!signal?.aborted) {
+              setIsUpcomingLoading(false)
+            }
+          })
+
+      const startUpcomingImmediately =
+        useNavigationStore.getState().route.name !== 'home'
+      if (startUpcomingImmediately) {
+        void fetchUpcoming()
+      }
 
       try {
         const playingList = await getNowPlayingMovies(signal)
@@ -159,6 +163,14 @@ export function App() {
         setNowPlaying(playingList)
         cacheMovies(playingList)
         setIsLoading(false)
+
+        if (!startUpcomingImmediately) {
+          window.setTimeout(() => {
+            if (!signal?.aborted) {
+              void fetchUpcoming()
+            }
+          }, 900)
+        }
 
         // Defer English overview backfill so it never competes with Hero LCP image download.
         if (playingList.some((m) => !m.overview?.trim())) {
@@ -178,7 +190,7 @@ export function App() {
               .catch(() => {
                 // Optional fallback only
               })
-          }, 1800)
+          }, 2200)
         }
       } catch (err: unknown) {
         if (err instanceof DOMException && err.name === 'AbortError') return
@@ -188,9 +200,10 @@ export function App() {
             : 'Terjadi kesalahan saat memuat daftar film.',
         )
         setIsLoading(false)
+        if (!startUpcomingImmediately) {
+          void fetchUpcoming()
+        }
       }
-
-      await upcomingPromise
     },
     [cacheMovies],
   )
@@ -304,25 +317,7 @@ export function App() {
           </Suspense>
         ) : (
           <Suspense fallback={<RouteLoadingFallback />}>
-            <AnimatePresence mode="wait">
-            <motion.div
-              key={routeKey}
-              initial={reduced ? { opacity: 1 } : { opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={
-                reduced
-                  ? { opacity: 0, transition: { duration: 0.08 } }
-                  : {
-                    opacity: 0,
-                    y: -4,
-                    transition: { duration: 0.14, ease: EASE_EXIT },
-                  }
-              }
-              transition={{
-                duration: reduced ? 0.1 : 0.24,
-                ease: EASE_OUT_EXPO,
-              }}
-            >
+            <div key={routeKey} className="nontonin-route-in">
               {route.name === 'upcoming' && (
                 <UpcomingPage
                   movies={upcoming}
@@ -424,8 +419,7 @@ export function App() {
                   }}
                 />
               )}
-            </motion.div>
-          </AnimatePresence>
+            </div>
           </Suspense>
         )}
       </main>
@@ -445,7 +439,7 @@ export function App() {
               >
                 <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#3b311f] bg-[#16120c] p-1.5 transition-colors duration-200 group-hover:border-[#ffc24a]/70">
                   <img
-                    src="/logo.png"
+                    src="/logo-48.png"
                     alt="Logo Nontonin"
                     width={24}
                     height={24}

@@ -79,7 +79,11 @@ export function HomeUpcomingPreviewSection({
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {previewMovies.map((movie, idx) => {
-            const thumb = getTmdbImageUrl(movie.poster_path, 'w185')
+            const thumb92 = getTmdbImageUrl(movie.poster_path, 'w92')
+            const thumb154 = getTmdbImageUrl(movie.poster_path, 'w154')
+            const thumb = thumb154 ?? thumb92
+            const thumbSrcSet =
+              thumb92 && thumb154 ? `${thumb92} 92w, ${thumb154} 154w` : undefined
             const genres = movie.genre_ids
               .map((id) => TMDB_GENRE_ID_MAP[id])
               .filter(Boolean)
@@ -98,6 +102,8 @@ export function HomeUpcomingPreviewSection({
                     {thumb ? (
                       <img
                         src={thumb}
+                        srcSet={thumbSrcSet}
+                        sizes="76px"
                         alt={`Poster ${movie.title}`}
                         width={76}
                         height={114}

@@ -1,8 +1,15 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { motion, useReducedMotion } from 'motion/react'
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react'
 
 export const EASE_OUT_EXPO = [0.22, 1, 0.36, 1] as const
 export const EASE_EXIT = [0.4, 0, 1, 1] as const
+
+const CSS_EASE_OUT_EXPO = 'cubic-bezier(0.22, 1, 0.36, 1)'
+const CSS_EASE_EXIT = 'cubic-bezier(0.4, 0, 1, 1)'
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return false
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
 
 interface DirectionalState {
   visible: boolean
@@ -11,8 +18,7 @@ interface DirectionalState {
 
 /**
  * Bi-directional IntersectionObserver attached to a STATIC un-transformed wrapper.
- * Because the observed element never translates on Y, its bounding rect never oscillates
- * across the viewport boundary while animating (eliminating scroll jitter).
+ * Zero motion/react runtime cost: animates via GPU-only CSS transform + opacity.
  */
 function useDirectionalScrollReveal(
   offsetY: number,
@@ -66,6 +72,21 @@ function useDirectionalScrollReveal(
   return { ref, state }
 }
 
+function buildRevealStyle(
+  visible: boolean,
+  hiddenY: number,
+  duration: number,
+  delay: number,
+): CSSProperties {
+  return {
+    opacity: visible ? 1 : 0,
+    transform: visible ? 'translate3d(0, 0, 0)' : `translate3d(0, ${hiddenY}px, 0)`,
+    transition: visible
+      ? `opacity ${duration}s ${CSS_EASE_OUT_EXPO} ${delay}s, transform ${duration}s ${CSS_EASE_OUT_EXPO} ${delay}s`
+      : `opacity 0.18s ${CSS_EASE_EXIT} 0s, transform 0.18s ${CSS_EASE_EXIT} 0s`,
+  }
+}
+
 interface RevealProps {
   children: ReactNode
   delay?: number
@@ -76,10 +97,6 @@ interface RevealProps {
   immediate?: boolean
 }
 
-/**
- * Smooth bi-directional scroll reveal (scroll down & scroll up) powered by motion/react.
- * Outer static wrapper holds the IntersectionObserver; inner motion.div runs GPU-only transform + opacity.
- */
 export function Reveal({
   children,
   delay = 0,
@@ -89,47 +106,26 @@ export function Reveal({
   wrapperClassName,
   immediate = false,
 }: RevealProps) {
-  const reduced = Boolean(useReducedMotion())
+  const reduced = prefersReducedMotion()
   const { ref, state } = useDirectionalScrollReveal(y, reduced || immediate)
 
   if (immediate || reduced) {
     return (
       <div className={wrapperClassName}>
-        <motion.div
-          initial={reduced ? { opacity: 1 } : { opacity: 0, y }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{
-            duration: reduced ? 0.1 : duration,
-            delay: reduced ? 0 : delay,
-            ease: EASE_OUT_EXPO,
-          }}
-          className={className}
-        >
-          {children}
-        </motion.div>
+        <div className={className}>{children}</div>
       </div>
     )
   }
 
   return (
     <div ref={ref} className={wrapperClassName}>
-      <motion.div
-        initial={{ opacity: 0, y }}
-        animate={
-          state.visible
-            ? { opacity: 1, y: 0 }
-            : { opacity: 0, y: state.hiddenY }
-        }
-        transition={
-          state.visible
-            ? { duration, delay, ease: EASE_OUT_EXPO }
-            : { duration: 0.18, delay: 0, ease: EASE_EXIT }
-        }
+      <div
+        style={buildRevealStyle(state.visible, state.hiddenY, duration, delay)}
         className={className}
       >
         {children}
-      </motion.div>
     </div>
+    </div >
   )
 }
 
@@ -140,16 +136,13 @@ interface ApertureRevealProps {
   className?: string
 }
 
-/**
- * Masked vertical settle reveal for focal stage headlines (GPU-only transform + opacity, no clip-path repaint).
- */
 export function ApertureReveal({
   children,
   delay = 0,
   duration = 0.5,
   className,
 }: ApertureRevealProps) {
-  const reduced = Boolean(useReducedMotion())
+  const reduced = prefersReducedMotion()
   const { ref, state } = useDirectionalScrollReveal(20, reduced)
 
   if (reduced) {
@@ -157,22 +150,13 @@ export function ApertureReveal({
   }
 
   return (
-    <div ref={ref} className={className ? `overflow-hidden ${className}` : 'overflow-hidden'}>
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={
-          state.visible
-            ? { opacity: 1, y: 0 }
-            : { opacity: 0, y: state.hiddenY }
-        }
-        transition={
-          state.visible
-            ? { duration, delay, ease: EASE_OUT_EXPO }
-            : { duration: 0.18, delay: 0, ease: EASE_EXIT }
-        }
-      >
-        {children}
-      </motion.div>
+        <div
+          ref={ref}
+          className={className ? `overflow-hidden ${className}` : 'overflow-hidden'}
+        >
+          <div style={buildRevealStyle(state.visible, state.hiddenY, duration, delay)}>
+            {children}
+        </div>
     </div>
   )
 }
@@ -184,16 +168,13 @@ interface RevealItemProps {
   wrapperClassName?: string
 }
 
-/**
- * Bi-directional staggered card/row scroll reveal with static outer observer wrapper.
- */
 export function RevealItem({
   children,
   index,
   className,
   wrapperClassName,
 }: RevealItemProps) {
-  const reduced = Boolean(useReducedMotion())
+  const reduced = prefersReducedMotion()
   const { ref, state } = useDirectionalScrollReveal(22, reduced)
   const rowStagger = (index % 4) * 0.045
 
@@ -206,23 +187,16 @@ export function RevealItem({
   }
 
   return (
-    <div ref={ref} className={wrapperClassName ? `h-full ${wrapperClassName}` : 'h-full'}>
-      <motion.div
-        initial={{ opacity: 0, y: 22 }}
-        animate={
-          state.visible
-            ? { opacity: 1, y: 0 }
-            : { opacity: 0, y: state.hiddenY }
-        }
-        transition={
-          state.visible
-            ? { duration: 0.46, delay: rowStagger, ease: EASE_OUT_EXPO }
-            : { duration: 0.18, delay: 0, ease: EASE_EXIT }
-        }
-        className={className ? `h-full ${className}` : 'h-full'}
+    <div
+        ref={ref}
+        className={wrapperClassName ? `h-full ${wrapperClassName}` : 'h-full'}
       >
-        {children}
-      </motion.div>
+        <div
+          style={buildRevealStyle(state.visible, state.hiddenY, 0.46, rowStagger)}
+          className={className ? `h-full ${className}` : 'h-full'}
+        >
+          {children}
+      </div>
     </div>
   )
 }

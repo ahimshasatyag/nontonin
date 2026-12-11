@@ -321,6 +321,102 @@ input[type="search"]::-webkit-search-results-decoration {
   transform-origin: center;
   will-change: transform, opacity;
 }
+
+@keyframes nontonin-route-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+.nontonin-route-in {
+  animation: nontonin-route-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes nontonin-drawer-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+.nontonin-drawer-in {
+  animation: nontonin-drawer-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes nontonin-hero-backdrop-in {
+  from {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+  to {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+}
+.nontonin-hero-backdrop-in {
+  animation: nontonin-hero-backdrop-in 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes nontonin-slide-up-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+@keyframes nontonin-slide-down-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -22px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+.nontonin-slide-up-in {
+  animation: nontonin-slide-up-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.nontonin-slide-down-in {
+  animation: nontonin-slide-down-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes nontonin-card-in-next {
+  from {
+    opacity: 0.4;
+    transform: translate3d(28px, 0, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+@keyframes nontonin-card-in-prev {
+  from {
+    opacity: 0.4;
+    transform: translate3d(-28px, 0, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+.nontonin-card-in-next {
+  animation: nontonin-card-in-next 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.nontonin-card-in-prev {
+  animation: nontonin-card-in-prev 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
