@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { buildShowtimesForMovie } from '@/features/cinema-3d/data/localSeed'
 import {
   CinematicShowcaseHero,
@@ -53,6 +53,33 @@ export function HomePage({
   const searchQuery = useCatalogStore((s) => s.searchQuery)
   const setStudioFilter = useCatalogStore((s) => s.setStudioFilter)
   const setSearchQuery = useCatalogStore((s) => s.setSearchQuery)
+  const [mountBelowFold, setMountBelowFold] = useState(false)
+  const belowFoldSentinelRef = useRef<HTMLDivElement | null>(null)
+
+  // Defer below-the-fold lazy chunks until the user scrolls near them or the
+  // main hero finishes settling, so secondary bundles never compete with LCP.
+  useEffect(() => {
+    if (mountBelowFold || nowPlaying.length === 0) return
+    const el = belowFoldSentinelRef.current
+    let observer: IntersectionObserver | null = null
+    if (el && typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        ([entry]) => {
+          if (entry?.isIntersecting) {
+            setMountBelowFold(true)
+            observer?.disconnect()
+          }
+        },
+        { rootMargin: '240px 0px' },
+      )
+      observer.observe(el)
+    }
+    const timer = window.setTimeout(() => setMountBelowFold(true), 2200)
+    return () => {
+      window.clearTimeout(timer)
+      observer?.disconnect()
+    }
+  }, [mountBelowFold, nowPlaying.length])
 
   const allEntries = useMemo<ShowcaseMovieEntry[]>(() => {
     return nowPlaying.slice(0, 13).map((movie) => ({
@@ -102,36 +129,38 @@ export function HomePage({
         onPickShowtime={onPickShowtime}
       />
 
-      {nowPlaying.length > 0 ? (
-        <Suspense fallback={<div className="min-h-[680px] bg-[#12100c]" />}>
-          <HomeVenueScheduleSection
-            nowPlaying={nowPlaying}
-            isLoading={isLoading}
-            onOpenMovieDetail={onOpenMovieDetail}
-            onPickShowtime={onPickShowtime}
-            onGoStudios={onGoStudios}
-          />
+      <div ref={belowFoldSentinelRef}>
+        {mountBelowFold ? (
+          <Suspense fallback={<div className="min-h-[680px] bg-[#12100c]" />}>
+            <HomeVenueScheduleSection
+              nowPlaying={nowPlaying}
+              isLoading={isLoading}
+              onOpenMovieDetail={onOpenMovieDetail}
+              onPickShowtime={onPickShowtime}
+              onGoStudios={onGoStudios}
+            />
 
-          <HomeStudioClassSection
-            onFilterByStudio={(studioType) => {
-              setStudioFilter(studioType)
-              document
-                .getElementById('sedang-tayang')
-                ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-            }}
-            onGoStudios={onGoStudios}
-          />
+            <HomeStudioClassSection
+              onFilterByStudio={(studioType) => {
+                setStudioFilter(studioType)
+                document
+                  .getElementById('sedang-tayang')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }}
+              onGoStudios={onGoStudios}
+            />
 
-          <HomeUpcomingPreviewSection
-            movies={upcoming}
-            isLoading={isLoading && upcoming.length === 0}
-            onInspectMovie={onOpenMovieDetail}
-            onGoUpcoming={onGoUpcoming}
-          />
-        </Suspense>
-      ) : (
-        <div className="min-h-[680px] bg-[#12100c]" />
-      )}
+            <HomeUpcomingPreviewSection
+              movies={upcoming}
+              isLoading={isLoading && upcoming.length === 0}
+              onInspectMovie={onOpenMovieDetail}
+              onGoUpcoming={onGoUpcoming}
+            />
+          </Suspense>
+        ) : (
+          <div className="min-h-[680px] bg-[#12100c]" />
+        )}
+      </div>
     </div>
   )
 }

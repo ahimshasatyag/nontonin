@@ -5,12 +5,12 @@
   <meta charset="UTF-8" />
   <link rel="icon" type="image/png" href="/logo.png" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="preconnect" href="https://image.tmdb.org" crossorigin />
+  <link rel="preconnect" href="https://image.tmdb.org" />
   <link rel="dns-prefetch" href="https://image.tmdb.org" />
   <meta name="description"
     content="Nontonin: periksa sudut pandang layar bioskop 3D dan skor kenyamanan kursi sebelum kamu memesan tiket." />
   <title>Nontonin</title>
-  <style>html,body{background:#12100c;color:#f4efe4;margin:0;font-family:Archivo,system-ui,-apple-system,sans-serif}</style>
+  <style>html,body{background:#12100c;color:#f4efe4;margin:0;font-family:system-ui,-apple-system,sans-serif}</style>
   <script>
     (function () {
       var p = location.pathname;
@@ -47,7 +47,19 @@
 </head>
 
 <body>
-  <div id="root"></div>
+  <div id="root">
+    <div style="min-height:1120px;background:#0e0c09;color:#f4efe4">
+      <div style="height:68px;display:flex;align-items:center;padding:0 20px;max-width:1380px;margin:0 auto">
+        <span style="font-weight:800;letter-spacing:.08em;font-size:18px;color:#ffc24a">NONTONIN</span>
+      </div>
+      <div style="max-width:1380px;margin:0 auto;padding:40px 20px 0">
+        <div style="display:inline-flex;align-items:center;gap:10px;font-size:14px;font-weight:600;color:#f4efe4">
+          <span style="width:8px;height:8px;border-radius:999px;background:#ffc24a;display:inline-block"></span>
+          <span>Sedang Tayang Hari Ini</span>
+        </div>
+      </div>
+    </div>
+  </div>
   <script type="module" src="/src/main.tsx"></script>
 </body>
 

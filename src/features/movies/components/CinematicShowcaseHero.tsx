@@ -196,13 +196,17 @@ export function CinematicShowcaseHero({
 
   const backdropPath =
     activeEntry?.movie.backdrop_path ?? activeEntry?.movie.poster_path
+  const isCompactMobile =
+    typeof window !== 'undefined' && window.innerWidth < 768
   const backdropUrl300 = getTmdbImageUrl(backdropPath, 'w300')
   const backdropUrl780 = getTmdbImageUrl(backdropPath, 'w780')
   const backdropUrl1280 = getTmdbImageUrl(backdropPath, 'w1280')
-  const backdropSrc = backdropUrl780 ?? backdropUrl1280 ?? backdropUrl300
+  const backdropSrc = isCompactMobile
+    ? (backdropUrl300 ?? backdropUrl780)
+    : (backdropUrl1280 ?? backdropUrl780 ?? backdropUrl300)
   const backdropSrcSet =
-    backdropUrl300 && backdropUrl780 && backdropUrl1280
-      ? `${backdropUrl300} 300w, ${backdropUrl780} 780w, ${backdropUrl1280} 1280w`
+    !isCompactMobile && backdropUrl780 && backdropUrl1280
+      ? `${backdropUrl780} 780w, ${backdropUrl1280} 1280w`
       : undefined
   const genres = activeEntry ? getGenreLabels(activeEntry.movie.genre_ids) : []
 
@@ -223,13 +227,13 @@ export function CinematicShowcaseHero({
             key={activeEntry.movie.id}
             src={backdropSrc}
             srcSet={backdropSrcSet}
-            sizes="(max-width: 767px) 220px, 100vw"
+            sizes={isCompactMobile ? undefined : '100vw'}
             alt=""
-            width={1280}
-            height={720}
+            width={isCompactMobile ? 300 : 1280}
+            height={isCompactMobile ? 169 : 720}
             loading="eager"
             decoding="async"
-            fetchPriority="auto"
+            fetchPriority={isCompactMobile ? 'low' : 'high'}
             className={`absolute inset-0 h-full w-full object-cover object-center transition-[transform,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               hasSwitchedSlide ? 'nontonin-hero-backdrop-in' : ''
             } ${
@@ -378,7 +382,7 @@ export function CinematicShowcaseHero({
                 <div className="flex items-start gap-4 sm:gap-5">
                   <div
                     aria-hidden="true"
-                    className="font-display tabular flex shrink-0 select-none text-[clamp(4.4rem,7vw,6.2rem)] font-bold leading-[0.84] tracking-[-0.04em] text-[#f4efe4]"
+                    className="font-display tabular flex shrink-0 select-none text-[clamp(4.4rem,7vw,6.2rem)] font-extrabold leading-[0.84] tracking-[-0.04em] text-[#f4efe4]"
                   >
                     {/* Tens digit: only rolls when tens changes (09 -> 10) */}
                     <span className="relative inline-block overflow-hidden py-1">
@@ -580,7 +584,7 @@ export function CinematicShowcaseHero({
                               </div>
                             )}
                             <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0b0a08]/92 via-[#0b0a08]/45 to-transparent p-2.5 opacity-95">
-                              <div className="line-clamp-1 font-display text-base font-bold uppercase leading-tight text-[#f4efe4] group-hover:text-[#ffd55a]">
+                              <div className="line-clamp-1 font-display text-base font-extrabold uppercase leading-tight text-[#f4efe4] group-hover:text-[#ffd55a]">
                                 {entry.movie.title}
                               </div>
                             </div>
