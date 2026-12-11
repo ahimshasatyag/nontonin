@@ -79,7 +79,7 @@ export function HomeUpcomingPreviewSection({
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {previewMovies.map((movie, idx) => {
-            const thumb = getTmdbImageUrl(movie.poster_path, 'w342')
+            const thumb = getTmdbImageUrl(movie.poster_path, 'w185')
             const genres = movie.genre_ids
               .map((id) => TMDB_GENRE_ID_MAP[id])
               .filter(Boolean)

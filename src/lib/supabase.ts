@@ -1,15 +1,9 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { env } from '@/config/env'
+import { env, hasSupabaseCredentials } from '@/config/env'
+
+export { hasSupabaseCredentials }
 
 let cachedClient: SupabaseClient | null = null
-
-export function hasSupabaseCredentials(): boolean {
-  return Boolean(
-    env.supabaseUrl &&
-      env.supabaseAnonKey &&
-      !env.supabaseUrl.includes('your-project'),
-  )
-}
 
 export function getSupabaseClient(): SupabaseClient | null {
   if (!hasSupabaseCredentials()) return null

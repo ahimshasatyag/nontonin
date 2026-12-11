@@ -72,7 +72,7 @@ export function BootSplash({ progress }: BootSplashProps) {
       exit={
         reduced
           ? { opacity: 0, transition: { duration: 0.01 } }
-          : { opacity: 0, transition: { duration: 0.32, ease: [0.4, 0, 1, 1] } }
+          : { opacity: 0, transition: { duration: 0.18, ease: [0.4, 0, 1, 1] } }
       }
       role="status"
       aria-live="polite"

@@ -369,6 +369,44 @@ export function getVenueById(venueId: string): CinemaVenue {
   return CINEMA_VENUES.find((v) => v.id === venueId) ?? CINEMA_VENUES[0]
 }
 
+const studioSummaryCache = new Map<
+  number,
+  {
+    totalSeatsCount: number
+    bestSeatCode: string
+    bestSeatScore: number
+    bestSeatHfov: number
+  }
+>()
+
+function getStudioSummary(studio: StudioConfig) {
+  const cached = studioSummaryCache.get(studio.id)
+  if (cached) return cached
+
+  const seats = getStudioSeats(studio.id)
+  let bestSeatCode = 'E6'
+  let bestSeatScore = 0
+  let bestSeatHfov = 41
+
+  for (const seat of seats) {
+    const comfort = calculateSeatComfort(seat, studio)
+    if (comfort.score > bestSeatScore) {
+      bestSeatScore = comfort.score
+      bestSeatCode = seat.seatCode
+      bestSeatHfov = comfort.hfovDeg
+    }
+  }
+
+  const summary = {
+    totalSeatsCount: seats.length,
+    bestSeatCode,
+    bestSeatScore,
+    bestSeatHfov,
+  }
+  studioSummaryCache.set(studio.id, summary)
+  return summary
+}
+
 const showtimesCache = new Map<number, ShowtimeItem[]>()
 
 export function buildShowtimesForMovie(movieId: number): ShowtimeItem[] {
@@ -388,32 +426,11 @@ export function buildShowtimesForMovie(movieId: number): ShowtimeItem[] {
 
     pickedStudioIds.forEach((studioId, sIdx) => {
       const studio = getStudioById(studioId)
-      const seats = getStudioSeats(studioId)
+      const summary = getStudioSummary(studio)
       const slots = TIME_SLOTS_BY_STUDIO[studio.studioType]
       const chosenSlots = slots.slice((vIdx + sIdx) % 2, ((vIdx + sIdx) % 2) + 2)
 
-      chosenSlots.forEach((timeLabel, tIdx) => {
-        const statusMap = buildSimulatedStatusMap(
-          seats,
-          movieId + studioId * 11 + vIdx * 7 + tIdx,
-        )
-        let availableCount = 0
-        let bestSeatCode = 'E6'
-        let bestScore = 0
-        let bestHfov = 41
-
-        for (const seat of seats) {
-          if ((statusMap[seat.id] ?? 'AVAILABLE') === 'AVAILABLE') {
-            availableCount += 1
-            const comfort = calculateSeatComfort(seat, studio)
-            if (comfort.score > bestScore) {
-              bestScore = comfort.score
-              bestSeatCode = seat.seatCode
-              bestHfov = comfort.hfovDeg
-            }
-          }
-        }
-
+      chosenSlots.forEach((timeLabel) => {
         items.push({
           id: `${movieId}-${venue.id}-${studio.id}-${timeLabel.replace(':', '')}`,
           movieId,
@@ -425,11 +442,11 @@ export function buildShowtimesForMovie(movieId: number): ShowtimeItem[] {
           studioType: studio.studioType,
           timeLabel,
           basePrice: studio.basePrice,
-          availableSeatsCount: availableCount,
-          totalSeatsCount: seats.length,
-          bestSeatCode,
-          bestSeatScore: bestScore,
-          bestSeatHfov: bestHfov,
+          availableSeatsCount: summary.totalSeatsCount,
+          totalSeatsCount: summary.totalSeatsCount,
+          bestSeatCode: summary.bestSeatCode,
+          bestSeatScore: summary.bestSeatScore,
+          bestSeatHfov: summary.bestSeatHfov,
         })
       })
     })

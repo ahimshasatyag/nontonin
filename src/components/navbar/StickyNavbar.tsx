@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
   AnimatePresence,
   motion,
@@ -11,12 +11,17 @@ import nontoninCrest from '@/assets/nontonin.png'
 import nontoninLogo from '@/assets/nontonin_logo.jpg'
 import { EASE_EXIT, EASE_OUT_EXPO } from '@/components/motion/Reveal'
 import { BOOKMARK_UPDATED_EVENT, readBookmarkedIds } from '@/lib/bookmarks'
-import { NavbarSearchDropdown } from '@/components/navbar/NavbarSearchDropdown'
 import type { StudioFilter } from '@/features/movies/store/useCatalogStore'
 import type { AuthUser } from '@/stores/useAuthStore'
 import type { AppRoute } from '@/stores/useNavigationStore'
 import type { ShowtimeItem } from '@/types/cinema'
 import type { TmdbMovieSummary } from '@/types/tmdb'
+
+const NavbarSearchDropdown = lazy(() =>
+  import('@/components/navbar/NavbarSearchDropdown').then((m) => ({
+    default: m.NavbarSearchDropdown,
+  })),
+)
 
 interface StickyNavbarProps {
   route: AppRoute
@@ -96,6 +101,7 @@ export function StickyNavbar({
   const [scrolled, setScrolled] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [hasOpenedSearch, setHasOpenedSearch] = useState(false)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const [hoveredAccountAction, setHoveredAccountAction] = useState<
     'account' | 'bookmarks' | 'logout' | null
@@ -192,6 +198,10 @@ export function StickyNavbar({
   }, [])
 
   useEffect(() => {
+    if (searchOpen) setHasOpenedSearch(true)
+  }, [searchOpen])
+
+  useEffect(() => {
     if (!searchOpen) return
     const focusTimer = window.setTimeout(() => {
       searchInputRef.current?.focus()
@@ -210,6 +220,10 @@ export function StickyNavbar({
     window.addEventListener('keydown', onGlobalKey)
     return () => window.removeEventListener('keydown', onGlobalKey)
   }, [])
+
+  useEffect(() => {
+    if (searchOpen) setHasOpenedSearch(true)
+  }, [searchOpen])
 
   useEffect(() => {
     if (!searchOpen) return
@@ -983,20 +997,24 @@ export function StickyNavbar({
           </div>
 
           {/* Search & Filter Dropdown anchored cleanly beneath the active navbar container */}
-          <NavbarSearchDropdown
-            isOpen={searchOpen}
-            scrolled={scrolled}
-            query={query}
-            onQueryChange={setQuery}
-            onClose={handleCloseSearch}
-            nowPlaying={nowPlaying}
-            upcoming={upcoming}
-            isLoading={isLoading}
-            initialStudio={catalogStudio}
-            onOpenMovieDetail={onOpenMovieDetail}
-            onPickShowtime={onPickShowtime}
-            onApplyCatalogFilter={onApplyCatalogFilter}
-          />
+          {hasOpenedSearch && (
+            <Suspense fallback={null}>
+              <NavbarSearchDropdown
+                isOpen={searchOpen}
+                scrolled={scrolled}
+                query={query}
+                onQueryChange={setQuery}
+                onClose={handleCloseSearch}
+                nowPlaying={nowPlaying}
+                upcoming={upcoming}
+                isLoading={isLoading}
+                initialStudio={catalogStudio}
+                onOpenMovieDetail={onOpenMovieDetail}
+                onPickShowtime={onPickShowtime}
+                onApplyCatalogFilter={onApplyCatalogFilter}
+              />
+            </Suspense>
+          )}
         </div>
 
         {/* Mobile navigation drawer (liquid glass + centered links) */}

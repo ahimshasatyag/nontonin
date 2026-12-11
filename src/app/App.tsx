@@ -1,19 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { EASE_EXIT, EASE_OUT_EXPO, Reveal } from '@/components/motion/Reveal'
 import { BootSplash } from '@/components/BootSplash'
-import { LoginModalDialog } from '@/features/auth/components/LoginModalDialog'
 import { buildShowtimesForMovie } from '@/features/cinema-3d/data/localSeed'
-import { AccountPage } from '@/features/account/pages/AccountPage'
-import { BookmarkPage } from '@/features/bookmarks/pages/BookmarkPage'
-import { SeatSelectionPage } from '@/features/cinema-3d/pages/SeatSelectionPage'
-import { StudiosPage } from '@/features/studios/pages/StudiosPage'
 import { StickyNavbar } from '@/components/navbar/StickyNavbar'
 import { HomePage } from '@/features/movies/pages/HomePage'
-import { MovieDetailPage } from '@/features/movies/pages/MovieDetailPage'
-import { UpcomingPage } from '@/features/upcoming/pages/UpcomingPage'
-import { PaymentPage } from '@/features/payment/pages/PaymentPage'
-import { TicketPrintPage } from '@/features/ticket/pages/TicketPrintPage'
 import { smoothScrollToElement, useSmoothScroll } from '@/hooks/useSmoothScroll'
 import {
   getNowPlayingEnOverviews,
@@ -25,6 +16,64 @@ import { useAuthStore } from '@/stores/useAuthStore'
 import { useNavigationStore } from '@/stores/useNavigationStore'
 import type { TmdbMovieSummary } from '@/types/tmdb'
 
+const LoginModalDialog = lazy(() =>
+  import('@/features/auth/components/LoginModalDialog').then((m) => ({
+    default: m.LoginModalDialog,
+  })),
+)
+const AccountPage = lazy(() =>
+  import('@/features/account/pages/AccountPage').then((m) => ({
+    default: m.AccountPage,
+  })),
+)
+const BookmarkPage = lazy(() =>
+  import('@/features/bookmarks/pages/BookmarkPage').then((m) => ({
+    default: m.BookmarkPage,
+  })),
+)
+const SeatSelectionPage = lazy(() =>
+  import('@/features/cinema-3d/pages/SeatSelectionPage').then((m) => ({
+    default: m.SeatSelectionPage,
+  })),
+)
+const StudiosPage = lazy(() =>
+  import('@/features/studios/pages/StudiosPage').then((m) => ({
+    default: m.StudiosPage,
+  })),
+)
+const MovieDetailPage = lazy(() =>
+  import('@/features/movies/pages/MovieDetailPage').then((m) => ({
+    default: m.MovieDetailPage,
+  })),
+)
+const UpcomingPage = lazy(() =>
+  import('@/features/upcoming/pages/UpcomingPage').then((m) => ({
+    default: m.UpcomingPage,
+  })),
+)
+const PaymentPage = lazy(() =>
+  import('@/features/payment/pages/PaymentPage').then((m) => ({
+    default: m.PaymentPage,
+  })),
+)
+const TicketPrintPage = lazy(() =>
+  import('@/features/ticket/pages/TicketPrintPage').then((m) => ({
+    default: m.TicketPrintPage,
+  })),
+)
+
+function RouteLoadingFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex min-h-[65vh] items-center justify-center bg-[#12100c] px-5 pt-24 text-xs font-bold uppercase tracking-[0.12em] text-[#c2b8a3]"
+    >
+      Memuat halaman...
+    </div>
+  )
+}
+
 export function App() {
   useSmoothScroll()
   const [nowPlaying, setNowPlaying] = useState<TmdbMovieSummary[]>([])
@@ -34,8 +83,13 @@ export function App() {
   const [bootProgress, setBootProgress] = useState(8)
   const [bootDone, setBootDone] = useState(false)
   const [loginModalOpen, setLoginModalOpen] = useState(false)
-  const bootStartedAtRef = useRef<number>(Date.now())
+  const [hasOpenedLogin, setHasOpenedLogin] = useState(false)
   const reduced = useReducedMotion()
+
+  const openLoginModal = useCallback(() => {
+    setHasOpenedLogin(true)
+    setLoginModalOpen(true)
+  }, [])
 
   const authUser = useAuthStore((s) => s.user)
   const hydrateAuth = useAuthStore((s) => s.hydrate)
@@ -161,12 +215,9 @@ export function App() {
   useEffect(() => {
     if (bootDone || isLoading) return
     setBootProgress(100)
-    const minVisibleMs = reduced ? 0 : 900
-    const elapsed = Date.now() - bootStartedAtRef.current
-    const remaining = Math.max(0, minVisibleMs - elapsed)
-    // Let the progress lerp visibly reach 100% before fading out.
-    const settleMs = reduced ? 0 : 360
-    const id = window.setTimeout(() => setBootDone(true), remaining + settleMs)
+    // Dismiss BootSplash promptly once initial catalog resolves to minimize LCP delay.
+    const settleMs = reduced ? 0 : 90
+    const id = window.setTimeout(() => setBootDone(true), settleMs)
     return () => window.clearTimeout(id)
   }, [bootDone, isLoading, reduced])
 
@@ -222,7 +273,7 @@ export function App() {
           catalogStudio={catalogStudio}
           authUser={authUser}
           isLoginOpen={loginModalOpen}
-          onOpenLogin={() => setLoginModalOpen(true)}
+          onOpenLogin={openLoginModal}
           onOpenAccountPage={goAccount}
           onOpenBookmarks={goBookmarks}
           onLogout={signOut}
@@ -235,10 +286,14 @@ export function App() {
         />
       </div>
 
-      <LoginModalDialog
-        isOpen={loginModalOpen}
-        onClose={() => setLoginModalOpen(false)}
-      />
+      {hasOpenedLogin && (
+        <Suspense fallback={null}>
+          <LoginModalDialog
+            isOpen={loginModalOpen}
+            onClose={() => setLoginModalOpen(false)}
+          />
+        </Suspense>
+      )}
 
       <main className="flex-1">
         {route.name === 'home' ? (
@@ -254,20 +309,23 @@ export function App() {
             onGoStudios={() => goStudios()}
           />
         ) : route.name === 'movie_detail' ? (
-          <MovieDetailPage
-            key={`movie-${route.movieId}`}
-            movieId={route.movieId}
-            initialMovie={
-              movieCache[route.movieId] ??
-              nowPlaying.find((m) => m.id === route.movieId) ??
-              upcoming.find((m) => m.id === route.movieId)
-            }
-            onBack={() => goHome()}
-            onPickShowtime={goSeatSelection}
-            onGoStudios={() => goStudios()}
-          />
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <MovieDetailPage
+              key={`movie-${route.movieId}`}
+              movieId={route.movieId}
+              initialMovie={
+                movieCache[route.movieId] ??
+                nowPlaying.find((m) => m.id === route.movieId) ??
+                upcoming.find((m) => m.id === route.movieId)
+              }
+              onBack={() => goHome()}
+              onPickShowtime={goSeatSelection}
+              onGoStudios={() => goStudios()}
+            />
+          </Suspense>
         ) : (
-          <AnimatePresence mode="wait">
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <AnimatePresence mode="wait">
             <motion.div
               key={routeKey}
               initial={reduced ? { opacity: 1 } : { opacity: 0, y: 6 }}
@@ -295,7 +353,7 @@ export function App() {
                   onRetry={() => void loadMovies()}
                   onOpenMovieDetail={goMovieDetail}
                   onGoHome={() => goHome('sedang-tayang')}
-                  onRequireLogin={() => setLoginModalOpen(true)}
+                  onRequireLogin={openLoginModal}
                 />
               )}
 
@@ -322,7 +380,7 @@ export function App() {
 
               {route.name === 'account' && (
                 <AccountPage
-                  onOpenLogin={() => setLoginModalOpen(true)}
+                  onOpenLogin={openLoginModal}
                   onGoHome={() => goHome('sedang-tayang')}
                   onOpenPaymentByBookingId={goPaymentByBookingId}
                 />
@@ -363,7 +421,7 @@ export function App() {
                     }
                   }}
                   onGoHome={() => goHome('sedang-tayang')}
-                  onOpenLogin={() => setLoginModalOpen(true)}
+                  onOpenLogin={openLoginModal}
                   onOpenTicket={goTicket}
                 />
               )}
@@ -389,6 +447,7 @@ export function App() {
               )}
             </motion.div>
           </AnimatePresence>
+          </Suspense>
         )}
       </main>
 

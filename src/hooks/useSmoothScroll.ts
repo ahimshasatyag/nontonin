@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import Lenis from 'lenis'
+import type Lenis from 'lenis'
 
 let activeLenis: Lenis | null = null
 
@@ -27,21 +27,37 @@ export function useSmoothScroll() {
     const prefersReduced = window.matchMedia(
       '(prefers-reduced-motion: reduce)',
     ).matches
-    if (prefersReduced) return
+    const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches
+    if (prefersReduced || isCoarsePointer) return
 
-    const lenis = new Lenis({
-      lerp: 0.1,
-      smoothWheel: true,
-      wheelMultiplier: 0.95,
-      touchMultiplier: 1.1,
-      autoRaf: true,
-    })
-    activeLenis = lenis
+    let disposed = false
+    let lenisInstance: Lenis | null = null
+
+    const init = () => {
+      if (disposed) return
+      void import('lenis').then(({ default: LenisCtor }) => {
+        if (disposed) return
+        lenisInstance = new LenisCtor({
+          lerp: 0.1,
+          smoothWheel: true,
+          wheelMultiplier: 0.95,
+          touchMultiplier: 1.1,
+          autoRaf: true,
+        })
+        activeLenis = lenisInstance
+      })
+    }
+
+    const timerId = window.setTimeout(init, 250)
 
     return () => {
-      lenis.destroy()
-      if (activeLenis === lenis) {
-        activeLenis = null
+      disposed = true
+      window.clearTimeout(timerId)
+      if (lenisInstance) {
+        lenisInstance.destroy()
+        if (activeLenis === lenisInstance) {
+          activeLenis = null
+        }
       }
     }
   }, [])

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import { getSupabaseClient, hasSupabaseCredentials } from '@/lib/supabase'
+import { hasSupabaseCredentials } from '@/config/env'
+import type { SupabaseClient } from '@supabase/supabase-js'
 
 const LOCAL_AUTH_STORAGE_KEY = 'nontonin:local-auth-user:v1'
 const LOCAL_ACCOUNTS_STORAGE_KEY = 'nontonin:local-auth-accounts:v1'
@@ -107,13 +108,87 @@ function writeLocalAccounts(accounts: LocalAccountRecord[]) {
 
 let authSubscriptionInitialized = false
 
-export const useAuthStore = create<AuthState>((set) => ({
+async function loadSupabaseClient(): Promise<SupabaseClient | null> {
+  if (!hasSupabaseCredentials()) return null
+  const mod = await import('@/lib/supabase')
+  return mod.getSupabaseClient()
+}
+
+function hasStoredSupabaseSession(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    const hash = window.location.hash
+    const search = window.location.search
+    if (
+      hash.includes('access_token=') ||
+      hash.includes('refresh_token=') ||
+      search.includes('code=')
+    ) {
+      return true
+    }
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i)
+      if (key && key.startsWith('sb-') && key.endsWith('-auth-token')) {
+        return true
+      }
+    }
+  } catch {
+    return false
+  }
+  return false
+}
+
+export const useAuthStore = create<AuthState>((set) => {
+  const ensureAuthSubscription = (supabase: SupabaseClient) => {
+    if (authSubscriptionInitialized) return
+    authSubscriptionInitialized = true
+    supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user?.email) {
+        set({
+          user: {
+            id: session.user.id,
+            email: session.user.email,
+            displayName: deriveDisplayName(
+              session.user.email,
+              session.user.user_metadata?.full_name,
+            ),
+            source: 'supabase',
+          },
+          isHydrated: true,
+          supabaseConfigured: true,
+        })
+      } else {
+        set({ user: null, isHydrated: true, supabaseConfigured: true })
+      }
+    })
+  }
+
+  return {
   user: hasSupabaseCredentials() ? null : readLocalUser(),
   isHydrated: !hasSupabaseCredentials(),
   supabaseConfigured: hasSupabaseCredentials(),
 
   hydrate: async () => {
-    const supabase = getSupabaseClient()
+    if (!hasSupabaseCredentials()) {
+      set({
+        user: readLocalUser(),
+        isHydrated: true,
+        supabaseConfigured: false,
+      })
+      return
+    }
+
+    // Avoid downloading the Supabase SDK on initial visit when no persisted session exists.
+    if (!hasStoredSupabaseSession()) {
+      set({
+        user: null,
+        isHydrated: true,
+        supabaseConfigured: true,
+      })
+      return
+    }
+
+    const supabase = await loadSupabaseClient()
     if (!supabase) {
       set({
         user: readLocalUser(),
@@ -123,28 +198,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       return
     }
 
-    if (!authSubscriptionInitialized) {
-      authSubscriptionInitialized = true
-      supabase.auth.onAuthStateChange((_event, session) => {
-        if (session?.user?.email) {
-          set({
-            user: {
-              id: session.user.id,
-              email: session.user.email,
-              displayName: deriveDisplayName(
-                session.user.email,
-                session.user.user_metadata?.full_name,
-              ),
-              source: 'supabase',
-            },
-            isHydrated: true,
-            supabaseConfigured: true,
-          })
-        } else {
-          set({ user: null, isHydrated: true, supabaseConfigured: true })
-        }
-      })
-    }
+    ensureAuthSubscription(supabase)
 
     try {
       const { data } = await supabase.auth.getUser()
@@ -172,9 +226,10 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   signIn: async (email, password) => {
     const normalizedEmail = email.trim().toLowerCase()
-    const supabase = getSupabaseClient()
+    const supabase = await loadSupabaseClient()
 
     if (supabase) {
+      ensureAuthSubscription(supabase)
       const { data, error } = await supabase.auth.signInWithPassword({
         email: normalizedEmail,
         password,
@@ -225,9 +280,10 @@ export const useAuthStore = create<AuthState>((set) => ({
   signUp: async (displayName, email, password) => {
     const normalizedEmail = email.trim().toLowerCase()
     const cleanName = displayName.trim() || deriveDisplayName(normalizedEmail)
-    const supabase = getSupabaseClient()
+    const supabase = await loadSupabaseClient()
 
     if (supabase) {
+      ensureAuthSubscription(supabase)
       const { data, error } = await supabase.auth.signUp({
         email: normalizedEmail,
         password,
@@ -282,7 +338,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     if (!cleanName) {
       throw new Error('Nama tampilan tidak boleh kosong.')
     }
-    const supabase = getSupabaseClient()
+    const supabase = await loadSupabaseClient()
     if (supabase) {
       const { data, error } = await supabase.auth.updateUser({
         data: { full_name: cleanName },
@@ -319,11 +375,12 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   signOut: async () => {
-    const supabase = getSupabaseClient()
+    const supabase = await loadSupabaseClient()
     if (supabase) {
       await supabase.auth.signOut()
     }
     writeLocalUser(null)
     set({ user: null })
   },
-}))
+  }
+})

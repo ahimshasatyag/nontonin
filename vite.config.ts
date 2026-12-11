@@ -10,4 +10,30 @@ export default defineConfig({
       '@': path.resolve(import.meta.dirname, 'src'),
     },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'react-vendor',
+              test: /[\\/]node_modules[\\/](react|react-dom|scheduler|zustand)[\\/]/,
+            },
+            {
+              name: 'motion-vendor',
+              test: /[\\/]node_modules[\\/](motion|framer-motion)[\\/]/,
+            },
+            {
+              name: 'three-vendor',
+              test: /[\\/]node_modules[\\/](three|@react-three)[\\/]/,
+            },
+            {
+              name: 'supabase-vendor',
+              test: /[\\/]node_modules[\\/]@supabase[\\/]/,
+            },
+          ],
+        },
+      },
+    },
+  },
 })

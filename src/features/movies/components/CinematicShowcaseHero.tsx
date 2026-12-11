@@ -111,6 +111,7 @@ export function CinematicShowcaseHero({
 
   const [activeIdx, setActiveIdx] = useState(initialIdx)
   const [direction, setDirection] = useState<1 | -1>(1)
+  const [hasSwitchedSlide, setHasSwitchedSlide] = useState(false)
   const [isTransitioningToDetail, setIsTransitioningToDetail] = useState(false)
   const detailTimerRef = useRef<number | null>(null)
   const reduced = useReducedMotion()
@@ -145,22 +146,20 @@ export function CinematicShowcaseHero({
     }
   }, [activeEntry, setActiveHeroMovieId])
 
-  // Preload adjacent w1280 backdrops so switching slides cross-fades with zero flicker
+  // Preload only the next slide after LCP settles so it never competes with initial load
   useEffect(() => {
     if (entries.length <= 1) return
-    const indicesToPreload = [
-      (safeIdx + 1) % entries.length,
-      (safeIdx + 2) % entries.length,
-      (safeIdx - 1 + entries.length) % entries.length,
-    ]
-    indicesToPreload.forEach((idx) => {
-      const m = entries[idx]?.movie
-      const url = getTmdbImageUrl(m?.backdrop_path ?? m?.poster_path, 'w1280')
+    const nextIdx = (safeIdx + 1) % entries.length
+    const timer = window.setTimeout(() => {
+      const m = entries[nextIdx]?.movie
+      const size = window.innerWidth < 768 ? 'w780' : 'w1280'
+      const url = getTmdbImageUrl(m?.backdrop_path ?? m?.poster_path, size)
       if (url) {
         const img = new Image()
         img.src = url
       }
-    })
+    }, 2500)
+    return () => window.clearTimeout(timer)
   }, [entries, safeIdx])
 
   const availableFormats = useMemo(() => {
@@ -181,18 +180,21 @@ export function CinematicShowcaseHero({
 
   const handleNext = () => {
     if (entries.length <= 1 || isTransitioningToDetail) return
+    setHasSwitchedSlide(true)
     setDirection(1)
     setActiveIdx((prev) => (prev + 1) % entries.length)
   }
 
   const handlePrev = () => {
     if (entries.length <= 1 || isTransitioningToDetail) return
+    setHasSwitchedSlide(true)
     setDirection(-1)
     setActiveIdx((prev) => (prev - 1 + entries.length) % entries.length)
   }
 
   const handleSelectMovieIndex = (targetIdx: number) => {
     if (targetIdx === safeIdx || isTransitioningToDetail) return
+    setHasSwitchedSlide(true)
     const forwardDist = (targetIdx - safeIdx + entries.length) % entries.length
     const backwardDist = (safeIdx - targetIdx + entries.length) % entries.length
     setDirection(forwardDist <= backwardDist ? 1 : -1)
@@ -212,10 +214,15 @@ export function CinematicShowcaseHero({
     }, 280)
   }
 
-  const backdropUrl = getTmdbImageUrl(
-    activeEntry?.movie.backdrop_path ?? activeEntry?.movie.poster_path,
-    'w1280',
-  )
+  const backdropPath =
+    activeEntry?.movie.backdrop_path ?? activeEntry?.movie.poster_path
+  const backdropUrl780 = getTmdbImageUrl(backdropPath, 'w780')
+  const backdropUrl1280 = getTmdbImageUrl(backdropPath, 'w1280')
+  const backdropSrc = backdropUrl780 ?? backdropUrl1280
+  const backdropSrcSet =
+    backdropUrl780 && backdropUrl1280
+      ? `${backdropUrl780} 780w, ${backdropUrl1280} 1280w`
+      : undefined
   const genres = activeEntry ? getGenreLabels(activeEntry.movie.genre_ids) : []
 
   const indexStr = padTwo(safeIdx + 1)
@@ -231,18 +238,24 @@ export function CinematicShowcaseHero({
       {/* Full-bleed cross-fading TMDB backdrop (stays unbroken when entering Detail Film) */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
         <AnimatePresence mode="sync" initial={false}>
-          {backdropUrl && activeEntry && (
+          {backdropSrc && activeEntry && (
             <motion.img
               key={activeEntry.movie.id}
-              src={backdropUrl}
+              src={backdropSrc}
+              srcSet={backdropSrcSet}
+              sizes="100vw"
               alt=""
               width={1280}
               height={720}
+              loading="eager"
+              decoding="sync"
               fetchPriority="high"
               initial={
-                reduced
-                  ? { opacity: 0.78, scale: 1 }
-                  : { opacity: 0, scale: 1.05 }
+                !hasSwitchedSlide
+                  ? false
+                  : reduced
+                    ? { opacity: 0.78, scale: 1 }
+                    : { opacity: 0, scale: 1.05 }
               }
               animate={{
                 opacity: isTransitioningToDetail ? 0.8 : 0.72,
@@ -369,7 +382,7 @@ export function CinematicShowcaseHero({
           <div className="grid flex-1 grid-cols-1 items-end gap-10 lg:grid-cols-12 lg:gap-8">
             {/* LEFT: Active Movie Spotlight, Split-Digit Counter & Actions */}
             <motion.div
-              initial={reduced ? { opacity: 1 } : { opacity: 0, x: -16 }}
+              initial={false}
               animate={
                 isTransitioningToDetail
                   ? { opacity: 0, x: -28 }
@@ -617,7 +630,7 @@ export function CinematicShowcaseHero({
 
             {/* RIGHT: Smooth Horizontal Numbered Poster Reel + Circular Prev/Next Controls */}
             <motion.div
-              initial={reduced ? { opacity: 1 } : { opacity: 0, x: 24 }}
+              initial={false}
               animate={
                 isTransitioningToDetail
                   ? { opacity: 0, x: 56 }
@@ -651,10 +664,19 @@ export function CinematicShowcaseHero({
                     custom={direction}
                   >
                     {queueCards.map(({ entry, index }) => {
-                      const posterUrl = getTmdbImageUrl(
+                      const posterUrl185 = getTmdbImageUrl(
+                        entry.movie.poster_path,
+                        'w185',
+                      )
+                      const posterUrl342 = getTmdbImageUrl(
                         entry.movie.poster_path,
                         'w342',
                       )
+                      const posterUrl = posterUrl185 ?? posterUrl342
+                      const posterSrcSet =
+                        posterUrl185 && posterUrl342
+                          ? `${posterUrl185} 185w, ${posterUrl342} 342w`
+                          : undefined
                       return (
                         <motion.button
                           key={entry.movie.id}
@@ -684,9 +706,12 @@ export function CinematicShowcaseHero({
                             {posterUrl ? (
                               <img
                                 src={posterUrl}
+                                srcSet={posterSrcSet}
+                                sizes="(max-width: 640px) 44vw, 180px"
                                 alt={`Poster ${entry.movie.title}`}
-                                width={342}
-                                height={513}
+                                width={185}
+                                height={278}
+                                loading="lazy"
                                 decoding="async"
                                 className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.05]"
                               />

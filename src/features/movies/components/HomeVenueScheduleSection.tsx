@@ -270,7 +270,7 @@ export function HomeVenueScheduleSection({
             ) : (
               <div className="divide-y divide-[#2d2518]">
                 {venueMovies.map(({ movie, showtimes }) => {
-                  const thumb = getTmdbImageUrl(movie.poster_path, 'w342')
+                  const thumb = getTmdbImageUrl(movie.poster_path, 'w185')
                   return (
                     <div
                       key={`${activeVenue.id}-${movie.id}`}

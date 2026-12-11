@@ -18,3 +18,11 @@ export function hasTmdbCredentials(): boolean {
   return Boolean(env.tmdbReadAccessToken || env.tmdbApiKey)
 }
 
+export function hasSupabaseCredentials(): boolean {
+  return Boolean(
+    env.supabaseUrl &&
+      env.supabaseAnonKey &&
+      !env.supabaseUrl.includes('your-project'),
+  )
+}
+
