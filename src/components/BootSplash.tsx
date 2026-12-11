@@ -1,50 +1,99 @@
 import { useEffect, useRef, useState } from 'react'
-import { motion, useReducedMotion } from 'motion/react'
 import nontoninLogo from '@/assets/nontonin.png'
 
 interface BootSplashProps {
-  progress: number
+  isReady: boolean
+  onFinished: () => void
 }
 
-export function BootSplash({ progress }: BootSplashProps) {
-  const reduced = Boolean(useReducedMotion())
-  const target = Math.max(0, Math.min(100, progress))
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return false
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
 
-  const [shown, setShown] = useState(() => Math.round(target))
-  const targetRef = useRef(target)
-  const displayRef = useRef(target)
+export function BootSplash({ isReady, onFinished }: BootSplashProps) {
+  const reduced = prefersReducedMotion()
+  const [shown, setShown] = useState(12)
+  const [exiting, setExiting] = useState(false)
+  const startedAtRef = useRef(Date.now())
+  const targetRef = useRef(12)
+  const displayRef = useRef(12)
   const barRef = useRef<HTMLDivElement | null>(null)
   const rafRef = useRef(0)
   const lastTimeRef = useRef<number | null>(null)
 
-  // Latest target without restarting the RAF loop.
+  // Advance target smoothly while loading without re-rendering App.
   useEffect(() => {
-    targetRef.current = target
-    if (!reduced) return
-    displayRef.current = target
-    setShown(Math.round(target))
-    if (barRef.current) {
-      barRef.current.style.transform = `scaleX(${target / 100})`
-    }
-  }, [target, reduced])
+    if (isReady) return
 
-  // Single frame-rate independent exponential lerp: no stepping, no restarts,
-  // the bar is driven by a compositor-only transform.
+    if (typeof document !== 'undefined' && 'fonts' in document) {
+      void (document as Document & { fonts: FontFaceSet }).fonts.ready
+        .then(() => {
+          if (targetRef.current < 42) targetRef.current = 42
+        })
+        .catch(() => {
+          if (targetRef.current < 42) targetRef.current = 42
+        })
+    }
+
+    const id = window.setInterval(() => {
+      if (targetRef.current >= 92) return
+      const remaining = 92 - targetRef.current
+      const step = Math.max(0.6, remaining * 0.08)
+      targetRef.current = Math.min(92, targetRef.current + step)
+    }, 60)
+
+    return () => window.clearInterval(id)
+  }, [isReady])
+
+  // Complete progress to 100% and fade out smoothly once initial catalog is ready.
+  useEffect(() => {
+    if (!isReady) return
+    targetRef.current = 100
+
+    if (reduced) {
+      displayRef.current = 100
+      setShown(100)
+      if (barRef.current) {
+        barRef.current.style.transform = 'scaleX(1)'
+      }
+      onFinished()
+      return
+    }
+
+    const minVisibleMs = 420
+    const elapsed = Date.now() - startedAtRef.current
+    const waitMs = Math.max(160, minVisibleMs - elapsed)
+
+    const startExitTimer = window.setTimeout(() => {
+      setExiting(true)
+    }, waitMs)
+
+    const finishTimer = window.setTimeout(() => {
+      onFinished()
+    }, waitMs + 240)
+
+    return () => {
+      window.clearTimeout(startExitTimer)
+      window.clearTimeout(finishTimer)
+    }
+  }, [isReady, reduced, onFinished])
+
+  // Single frame-rate independent exponential lerp on compositor transform.
   useEffect(() => {
     if (reduced) return
 
     const tick = (now: number) => {
       const last = lastTimeRef.current ?? now
-      // Clamp dt so a background tab never causes a visible jump.
       const dt = Math.min(48, Math.max(0, now - last)) / 1000
       lastTimeRef.current = now
 
       const current = displayRef.current
       const diff = targetRef.current - current
       const next =
-        Math.abs(diff) < 0.02
+        Math.abs(diff) < 0.05
           ? targetRef.current
-          : current + diff * (1 - Math.exp(-5.2 * dt))
+          : current + diff * (1 - Math.exp(-7.5 * dt))
 
       if (next !== current) {
         displayRef.current = next
@@ -66,14 +115,10 @@ export function BootSplash({ progress }: BootSplashProps) {
   }, [reduced])
 
   return (
-    <motion.div
-      className="fixed inset-0 z-[120] flex flex-col items-center justify-center overflow-hidden bg-[#12100c] text-[#f4efe4]"
-      initial={false}
-      exit={
-        reduced
-          ? { opacity: 0, transition: { duration: 0.01 } }
-          : { opacity: 0, transition: { duration: 0.18, ease: [0.4, 0, 1, 1] } }
-      }
+    <div
+      className={`fixed inset-0 z-[120] flex flex-col items-center justify-center overflow-hidden bg-[#12100c] text-[#f4efe4] transition-opacity duration-[240ms] ease-[cubic-bezier(0.4,0,1,1)] ${
+        exiting ? 'pointer-events-none opacity-0' : 'opacity-100'
+      }`}
       role="status"
       aria-live="polite"
       aria-label={`Memuat Nontonin ${shown} persen`}
@@ -99,7 +144,6 @@ export function BootSplash({ progress }: BootSplashProps) {
             width={400}
             height={400}
             decoding="async"
-            fetchPriority="high"
             draggable={false}
             className={[
               'pointer-events-none relative z-[1] -my-[92px] h-[320px] w-[320px] select-none object-contain sm:-my-[114px] sm:h-[400px] sm:w-[400px]',
@@ -125,7 +169,7 @@ export function BootSplash({ progress }: BootSplashProps) {
             <span className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#a89d87]">
               Memuat
             </span>
-            <span className="font-(family-name:--font-display) text-[2rem] font-bold leading-none tabular-nums text-[#ffc24a]">
+            <span className="font-(family-name:--font-display) text-[2rem] font-extrabold leading-none tabular-nums text-[#ffc24a]">
               {shown}%
             </span>
           </div>
@@ -141,7 +185,7 @@ export function BootSplash({ progress }: BootSplashProps) {
             <div
               ref={barRef}
               className="relative h-full origin-left bg-[#ffc24a] will-change-transform"
-              style={{ transform: `scaleX(${Math.max(0, Math.min(1, target / 100))})` }}
+              style={{ transform: 'scaleX(0.12)' }}
             >
               <span
                 aria-hidden="true"
@@ -151,6 +195,6 @@ export function BootSplash({ progress }: BootSplashProps) {
           </div>
         </div>
       </div>
-    </motion.div>
+    </div>
   )
 }

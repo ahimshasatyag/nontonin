@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { BootSplash } from '@/components/BootSplash'
 import { Reveal } from '@/components/motion/Reveal'
 import { buildShowtimesForMovie } from '@/features/cinema-3d/data/localSeed'
 import { StickyNavbar } from '@/components/navbar/StickyNavbar'
@@ -79,8 +80,13 @@ export function App() {
   const [isLoading, setIsLoading] = useState(true)
   const [isUpcomingLoading, setIsUpcomingLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [bootDone, setBootDone] = useState(false)
   const [loginModalOpen, setLoginModalOpen] = useState(false)
   const [hasOpenedLogin, setHasOpenedLogin] = useState(false)
+
+  const handleBootFinished = useCallback(() => {
+    setBootDone(true)
+  }, [])
 
   const openLoginModal = useCallback(() => {
     setHasOpenedLogin(true)
@@ -120,6 +126,7 @@ export function App() {
 
   // Scroll smoothly to /sedang-tayang section on direct URL visit or browser history navigation
   useEffect(() => {
+    if (!bootDone) return
     if (route.name === 'home' && route.section) {
       const targetId = route.section
       const timer = window.setTimeout(() => {
@@ -127,7 +134,7 @@ export function App() {
       }, 60)
       return () => window.clearTimeout(timer)
     }
-  }, [route])
+  }, [bootDone, route])
 
   const loadMovies = useCallback(
     async (signal?: AbortSignal) => {
@@ -255,6 +262,9 @@ export function App() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#12100c] text-[#f4efe4]">
+      {!bootDone && (
+        <BootSplash isReady={!isLoading} onFinished={handleBootFinished} />
+      )}
       <div className="print:hidden">
         <StickyNavbar
           route={route}
