@@ -15,6 +15,10 @@ function sendJson(res, status, payload, cacheControl) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
   if (cacheControl) {
     res.setHeader('Cache-Control', cacheControl)
+    if (cacheControl.includes('s-maxage')) {
+      res.setHeader('CDN-Cache-Control', cacheControl)
+      res.setHeader('Vercel-CDN-Cache-Control', cacheControl)
+    }
   }
   if (typeof res.status === 'function' && typeof res.json === 'function') {
     res.status(status).json(payload)
@@ -138,7 +142,7 @@ export default async function handler(req, res) {
       res,
       200,
       parsedBody,
-      'public, s-maxage=300, stale-while-revalidate=600',
+      'public, max-age=120, s-maxage=600, stale-while-revalidate=3600',
     )
   } catch {
     sendJson(

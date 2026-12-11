@@ -12,6 +12,31 @@
   <meta name="description"
     content="Nontonin: periksa sudut pandang layar bioskop 3D dan skor kenyamanan kursi sebelum kamu memesan tiket." />
   <title>Nontonin</title>
+  <style>html,body{background:#12100c;color:#f4efe4;margin:0}</style>
+  <script>
+    (function () {
+      var p = location.pathname;
+      if (p !== '/' && p !== '/sedang-tayang') return;
+      var url = '/api/tmdb?endpoint=%2Fmovie%2Fnow_playing&language=id-ID&region=ID&page=1';
+      window.__NONTONIN_NOW_PLAYING__ = fetch(url, { headers: { Accept: 'application/json' } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          var first = d && Array.isArray(d.results) ? d.results[0] : null;
+          var imgPath = first && (first.backdrop_path || first.poster_path);
+          if (imgPath) {
+            var size = window.innerWidth < 768 ? 'w780' : 'w1280';
+            var l = document.createElement('link');
+            l.rel = 'preload';
+            l.as = 'image';
+            l.fetchPriority = 'high';
+            l.href = 'https://image.tmdb.org/t/p/' + size + imgPath;
+            document.head.appendChild(l);
+          }
+          return d;
+        })
+        .catch(function () { return null; });
+    })();
+  </script>
 </head>
 
 <body>

@@ -1,15 +1,30 @@
-import { useMemo } from 'react'
+import { lazy, Suspense, useMemo } from 'react'
 import { buildShowtimesForMovie } from '@/features/cinema-3d/data/localSeed'
 import {
   CinematicShowcaseHero,
   type ShowcaseMovieEntry,
 } from '@/features/movies/components/CinematicShowcaseHero'
-import { HomeStudioClassSection } from '@/features/movies/components/HomeStudioClassSection'
-import { HomeUpcomingPreviewSection } from '@/features/upcoming/components/HomeUpcomingPreviewSection'
-import { HomeVenueScheduleSection } from '@/features/movies/components/HomeVenueScheduleSection'
 import { useCatalogStore } from '@/features/movies/store/useCatalogStore'
 import type { ShowtimeItem } from '@/types/cinema'
 import type { TmdbMovieSummary } from '@/types/tmdb'
+
+const HomeVenueScheduleSection = lazy(() =>
+  import('@/features/movies/components/HomeVenueScheduleSection').then((m) => ({
+    default: m.HomeVenueScheduleSection,
+  })),
+)
+const HomeStudioClassSection = lazy(() =>
+  import('@/features/movies/components/HomeStudioClassSection').then((m) => ({
+    default: m.HomeStudioClassSection,
+  })),
+)
+const HomeUpcomingPreviewSection = lazy(() =>
+  import('@/features/upcoming/components/HomeUpcomingPreviewSection').then(
+    (m) => ({
+      default: m.HomeUpcomingPreviewSection,
+    }),
+  ),
+)
 
 interface HomePageProps {
   nowPlaying: TmdbMovieSummary[]
@@ -87,30 +102,32 @@ export function HomePage({
         onPickShowtime={onPickShowtime}
       />
 
-      <HomeVenueScheduleSection
-        nowPlaying={nowPlaying}
-        isLoading={isLoading}
-        onOpenMovieDetail={onOpenMovieDetail}
-        onPickShowtime={onPickShowtime}
-        onGoStudios={onGoStudios}
-      />
+      <Suspense fallback={<div className="min-h-[680px] bg-[#12100c]" />}>
+        <HomeVenueScheduleSection
+          nowPlaying={nowPlaying}
+          isLoading={isLoading}
+          onOpenMovieDetail={onOpenMovieDetail}
+          onPickShowtime={onPickShowtime}
+          onGoStudios={onGoStudios}
+        />
 
-      <HomeStudioClassSection
-        onFilterByStudio={(studioType) => {
-          setStudioFilter(studioType)
-          document
-            .getElementById('sedang-tayang')
-            ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-        }}
-        onGoStudios={onGoStudios}
-      />
+        <HomeStudioClassSection
+          onFilterByStudio={(studioType) => {
+            setStudioFilter(studioType)
+            document
+              .getElementById('sedang-tayang')
+              ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          }}
+          onGoStudios={onGoStudios}
+        />
 
-      <HomeUpcomingPreviewSection
-        movies={upcoming}
-        isLoading={isLoading}
-        onInspectMovie={onOpenMovieDetail}
-        onGoUpcoming={onGoUpcoming}
-      />
+        <HomeUpcomingPreviewSection
+          movies={upcoming}
+          isLoading={isLoading && upcoming.length === 0}
+          onInspectMovie={onOpenMovieDetail}
+          onGoUpcoming={onGoUpcoming}
+        />
+      </Suspense>
     </div>
   )
 }

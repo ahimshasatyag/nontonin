@@ -248,7 +248,7 @@ export function CinematicShowcaseHero({
               width={1280}
               height={720}
               loading="eager"
-              decoding="sync"
+              decoding="async"
               fetchPriority="high"
               initial={
                 !hasSwitchedSlide
@@ -697,7 +697,7 @@ export function CinematicShowcaseHero({
                           type="button"
                           onClick={() => handleSelectMovieIndex(index)}
                           aria-label={`Pilih film ${padTwo(index + 1)} ${entry.movie.title}`}
-                          className="group flex flex-col text-left will-change-transform"
+                          className="group flex flex-col text-left"
                         >
                           <span className="tabular mb-1.5 text-xs font-bold tracking-[0.08em] text-[#d7cfbf] transition-colors group-hover:text-[#ffc24a]">
                             {padTwo(index + 1)}

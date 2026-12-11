@@ -161,9 +161,28 @@ export function getTmdbImageUrl(
   return `${env.tmdbImageBaseUrl}/${size}${path}`
 }
 
+declare global {
+  interface Window {
+    __NONTONIN_NOW_PLAYING__?: Promise<TmdbPaginatedResponse<TmdbMovieSummary> | null>
+  }
+}
+
 export async function getNowPlayingMovies(
   signal?: AbortSignal,
 ): Promise<TmdbMovieSummary[]> {
+  if (typeof window !== 'undefined' && window.__NONTONIN_NOW_PLAYING__) {
+    const prefetchedPromise = window.__NONTONIN_NOW_PLAYING__
+    window.__NONTONIN_NOW_PLAYING__ = undefined
+    try {
+      const prefetched = await prefetchedPromise
+      if (prefetched && Array.isArray(prefetched.results)) {
+        return prefetched.results
+      }
+    } catch {
+      // Fall back to standard tmdbRequest below
+    }
+  }
+
   const data = await tmdbRequest<TmdbPaginatedResponse<TmdbMovieSummary>>(
     '/movie/now_playing',
     { language: 'id-ID', region: 'ID', page: '1' },

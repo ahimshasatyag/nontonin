@@ -7,7 +7,6 @@ import {
   useScroll,
   useSpring,
 } from 'motion/react'
-import nontoninCrest from '@/assets/nontonin.png'
 import nontoninLogo from '@/assets/nontonin_logo.jpg'
 import { EASE_EXIT, EASE_OUT_EXPO } from '@/components/motion/Reveal'
 import { BOOKMARK_UPDATED_EVENT, readBookmarkedIds } from '@/lib/bookmarks'
@@ -481,10 +480,12 @@ export function StickyNavbar({
                       className="flex h-10 w-10 items-center justify-center overflow-hidden"
                     >
                       <img
-                        src={nontoninCrest}
+                        src="/logo.png"
                         alt="Nontonin"
                         width={76}
                         height={76}
+                        loading="lazy"
+                        decoding="async"
                         className="h-[76px] w-[76px] max-w-none shrink-0 object-contain drop-shadow-[0_4px_12px_rgba(255,194,74,0.28)]"
                       />
                     </motion.span>
@@ -518,7 +519,7 @@ export function StickyNavbar({
                         alt="Nontonin"
                         width={111}
                         height={40}
-                        fetchPriority="high"
+                        decoding="async"
                         style={{ filter: 'url(#nontonin-wordmark-key)' }}
                         className="h-8 w-auto object-contain md:h-9"
                       />

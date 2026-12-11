@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { EASE_EXIT, EASE_OUT_EXPO, Reveal } from '@/components/motion/Reveal'
-import { BootSplash } from '@/components/BootSplash'
 import { buildShowtimesForMovie } from '@/features/cinema-3d/data/localSeed'
 import { StickyNavbar } from '@/components/navbar/StickyNavbar'
 import { HomePage } from '@/features/movies/pages/HomePage'
@@ -79,9 +78,8 @@ export function App() {
   const [nowPlaying, setNowPlaying] = useState<TmdbMovieSummary[]>([])
   const [upcoming, setUpcoming] = useState<TmdbMovieSummary[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const [isUpcomingLoading, setIsUpcomingLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const [bootProgress, setBootProgress] = useState(8)
-  const [bootDone, setBootDone] = useState(false)
   const [loginModalOpen, setLoginModalOpen] = useState(false)
   const [hasOpenedLogin, setHasOpenedLogin] = useState(false)
   const reduced = useReducedMotion()
@@ -124,7 +122,6 @@ export function App() {
 
   // Scroll smoothly to /sedang-tayang section on direct URL visit or browser history navigation
   useEffect(() => {
-    if (!bootDone) return
     if (route.name === 'home' && route.section) {
       const targetId = route.section
       const timer = window.setTimeout(() => {
@@ -132,36 +129,56 @@ export function App() {
       }, 60)
       return () => window.clearTimeout(timer)
     }
-  }, [bootDone, route])
+  }, [route])
 
   const loadMovies = useCallback(
     async (signal?: AbortSignal) => {
       setIsLoading(true)
+      setIsUpcomingLoading(true)
       setErrorMessage(null)
-      try {
-        const [playingList, upcomingList] = await Promise.all([
-          getNowPlayingMovies(signal),
-          getUpcomingMovies(signal),
-        ])
-        setNowPlaying(playingList)
-        setUpcoming(upcomingList)
-        cacheMovies([...playingList, ...upcomingList])
 
+      // Fetch upcoming independently so Hero LCP never waits for upcoming catalog.
+      const upcomingPromise = getUpcomingMovies(signal)
+        .then((upcomingList) => {
+          if (signal?.aborted) return
+          setUpcoming(upcomingList)
+          cacheMovies(upcomingList)
+        })
+        .catch(() => {
+          // Handled gracefully by empty state if upcoming fails
+        })
+        .finally(() => {
+          if (!signal?.aborted) {
+            setIsUpcomingLoading(false)
+          }
+        })
+
+      try {
+        const playingList = await getNowPlayingMovies(signal)
+        if (signal?.aborted) return
+        setNowPlaying(playingList)
+        cacheMovies(playingList)
+        setIsLoading(false)
+
+        // Defer English overview backfill so it never competes with Hero LCP image download.
         if (playingList.some((m) => !m.overview?.trim())) {
-          getNowPlayingEnOverviews(signal)
-            .then((enMap) => {
-              if (signal?.aborted) return
-              const merged = playingList.map((m) =>
-                m.overview?.trim()
-                  ? m
-                  : { ...m, overview: enMap.get(m.id) ?? m.overview },
-              )
-              setNowPlaying(merged)
-              cacheMovies(merged)
-            })
-            .catch(() => {
-              // Optional fallback only
-            })
+          window.setTimeout(() => {
+            if (signal?.aborted) return
+            getNowPlayingEnOverviews(signal)
+              .then((enMap) => {
+                if (signal?.aborted) return
+                const merged = playingList.map((m) =>
+                  m.overview?.trim()
+                    ? m
+                    : { ...m, overview: enMap.get(m.id) ?? m.overview },
+                )
+                setNowPlaying(merged)
+                cacheMovies(merged)
+              })
+              .catch(() => {
+                // Optional fallback only
+              })
+          }, 1800)
         }
       } catch (err: unknown) {
         if (err instanceof DOMException && err.name === 'AbortError') return
@@ -170,11 +187,10 @@ export function App() {
             ? err.message
             : 'Terjadi kesalahan saat memuat daftar film.',
         )
-      } finally {
-        if (!signal?.aborted) {
-          setIsLoading(false)
-        }
+        setIsLoading(false)
       }
+
+      await upcomingPromise
     },
     [cacheMovies],
   )
@@ -184,42 +200,6 @@ export function App() {
     void loadMovies(controller.signal)
     return () => controller.abort()
   }, [loadMovies])
-
-  useEffect(() => {
-    if (bootDone) return
-    setBootProgress((p) => (p < 10 ? 10 : p))
-
-    if (typeof document !== 'undefined' && 'fonts' in document) {
-      void (document as Document & { fonts: FontFaceSet }).fonts.ready
-        .then(() => {
-          setBootProgress((p) => (p < 38 ? 38 : p))
-        })
-        .catch(() => {
-          setBootProgress((p) => (p < 38 ? 38 : p))
-        })
-    }
-
-    // Smooth simulated target: frequent small ticks; BootSplash eases display.
-    const id = window.setInterval(() => {
-      setBootProgress((p) => {
-        if (p >= 92) return p
-        const remaining = 92 - p
-        const step = Math.max(0.22, remaining * 0.035)
-        return Math.min(92, Number((p + step).toFixed(3)))
-      })
-    }, 60)
-
-    return () => window.clearInterval(id)
-  }, [bootDone])
-
-  useEffect(() => {
-    if (bootDone || isLoading) return
-    setBootProgress(100)
-    // Dismiss BootSplash promptly once initial catalog resolves to minimize LCP delay.
-    const settleMs = reduced ? 0 : 90
-    const id = window.setTimeout(() => setBootDone(true), settleMs)
-    return () => window.clearTimeout(id)
-  }, [bootDone, isLoading, reduced])
 
   const catalogQuery = useCatalogStore((s) => s.searchQuery)
   const catalogStudio = useCatalogStore((s) => s.studioFilter)
@@ -262,7 +242,6 @@ export function App() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#12100c] text-[#f4efe4]">
-      <AnimatePresence>{!bootDone ? <BootSplash progress={bootProgress} /> : null}</AnimatePresence>
       <div className="print:hidden">
         <StickyNavbar
           route={route}
@@ -347,7 +326,7 @@ export function App() {
               {route.name === 'upcoming' && (
                 <UpcomingPage
                   movies={upcoming}
-                  isLoading={isLoading}
+                  isLoading={isUpcomingLoading}
                   errorMessage={errorMessage}
                   initialReminderFilter={route.onlySaved ? 'SAVED' : 'ALL'}
                   onRetry={() => void loadMovies()}

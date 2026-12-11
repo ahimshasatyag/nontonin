@@ -318,8 +318,8 @@ export function BookmarkPage({
                   whileTap={reduced ? undefined : { scale: 0.95 }}
                   transition={{ duration: 0.14 }}
                   className={`tabular relative inline-flex min-h-10 items-center rounded-full border px-4 py-1.5 text-xs font-bold transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffc24a] ${isActive
-                      ? 'border-transparent text-[#ffd55a]'
-                      : 'border-[#332b1c] bg-[#16130e] text-[#c2b8a3] hover:border-[#6e5832] hover:bg-[#1e1a13] hover:text-[#f4efe4]'
+                    ? 'border-transparent text-[#ffd55a]'
+                    : 'border-[#332b1c] bg-[#16130e] text-[#c2b8a3] hover:border-[#6e5832] hover:bg-[#1e1a13] hover:text-[#f4efe4]'
                     }`}
                 >
                   {isActive && (
@@ -372,8 +372,8 @@ export function BookmarkPage({
                 aria-label="Tampilan daftar"
                 aria-pressed={viewMode === 'list'}
                 className={`group relative inline-flex min-h-10 min-w-11 items-center justify-center transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#ffc24a] ${viewMode === 'list'
-                    ? 'text-[#ffd55a]'
-                    : 'text-[#9b907d] hover:text-[#f4efe4]'
+                  ? 'text-[#ffd55a]'
+                  : 'text-[#9b907d] hover:text-[#f4efe4]'
                   }`}
               >
                 {viewMode === 'list' && (
@@ -419,8 +419,8 @@ export function BookmarkPage({
                 aria-label="Tampilan kisi"
                 aria-pressed={viewMode === 'grid'}
                 className={`group relative inline-flex min-h-10 min-w-11 items-center justify-center transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#ffc24a] ${viewMode === 'grid'
-                    ? 'text-[#ffd55a]'
-                    : 'text-[#9b907d] hover:text-[#f4efe4]'
+                  ? 'text-[#ffd55a]'
+                  : 'text-[#9b907d] hover:text-[#f4efe4]'
                   }`}
               >
                 {viewMode === 'grid' && (
@@ -689,8 +689,8 @@ export function BookmarkPage({
 
                           <h2
                             className={`mt-1.5 font-display text-2xl font-bold uppercase leading-tight tracking-[0.01em] sm:text-[26px] ${status === 'FINISHED'
-                                ? 'text-[#b5ab97]'
-                                : 'text-[#f4efe4]'
+                              ? 'text-[#b5ab97]'
+                              : 'text-[#f4efe4]'
                               }`}
                           >
                             <button
@@ -713,10 +713,10 @@ export function BookmarkPage({
                           type="button"
                           onClick={() => handlePrimaryAction(entry)}
                           className={`${status === 'NOW_PLAYING'
-                              ? BTN_AMBER
-                              : status === 'UPCOMING'
-                                ? BTN_ACTIVE_GOLD
-                                : BTN_DARK
+                            ? BTN_AMBER
+                            : status === 'UPCOMING'
+                              ? BTN_ACTIVE_GOLD
+                              : BTN_DARK
                             } inline-flex min-h-11 min-w-[148px] flex-1 items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold uppercase tracking-[0.07em] sm:flex-none`}
                         >
                           <span className="relative z-[1] inline-flex items-center gap-1.5">
@@ -831,8 +831,8 @@ export function BookmarkPage({
                                 loading="lazy"
                                 decoding="async"
                                 className={`h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03] ${status === 'FINISHED'
-                                    ? 'opacity-75 grayscale-[35%]'
-                                    : ''
+                                  ? 'opacity-75 grayscale-[35%]'
+                                  : ''
                                   }`}
                               />
                             ) : (
@@ -912,10 +912,10 @@ export function BookmarkPage({
                           type="button"
                           onClick={() => handlePrimaryAction(entry)}
                           className={`${status === 'NOW_PLAYING'
-                              ? BTN_AMBER
-                              : status === 'UPCOMING'
-                                ? BTN_ACTIVE_GOLD
-                                : BTN_DARK
+                            ? BTN_AMBER
+                            : status === 'UPCOMING'
+                              ? BTN_ACTIVE_GOLD
+                              : BTN_DARK
                             } inline-flex min-h-10 w-full items-center justify-center px-3 py-1.5 text-xs font-bold uppercase tracking-[0.06em]`}
                         >
                           <span className="relative z-[1]">

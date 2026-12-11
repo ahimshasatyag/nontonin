@@ -215,9 +215,9 @@ export function MovieDetailPage({
 
   const backdropUrl = getTmdbImageUrl(
     detail?.backdrop_path ??
-      initialMovie?.backdrop_path ??
-      detail?.poster_path ??
-      initialMovie?.poster_path,
+    initialMovie?.backdrop_path ??
+    detail?.poster_path ??
+    initialMovie?.poster_path,
     'w1280',
   )
 
@@ -827,11 +827,10 @@ export function MovieDetailPage({
                   type="button"
                   aria-selected={active}
                   onClick={() => setStudioFilter(tab.value)}
-                  className={`min-h-9 border px-3.5 py-1.5 text-xs font-bold uppercase tracking-[0.07em] transition-colors ${
-                    active
-                      ? 'border-[#ffc24a] bg-[#2a2110] text-[#ffd55a]'
-                      : 'border-[#332b1c] bg-[#1b1812] text-[#c2b8a3] hover:text-[#f4efe4]'
-                  }`}
+                  className={`min-h-9 border px-3.5 py-1.5 text-xs font-bold uppercase tracking-[0.07em] transition-colors ${active
+                    ? 'border-[#ffc24a] bg-[#2a2110] text-[#ffd55a]'
+                    : 'border-[#332b1c] bg-[#1b1812] text-[#c2b8a3] hover:text-[#f4efe4]'
+                    }`}
                 >
                   {tab.label}
                 </button>
